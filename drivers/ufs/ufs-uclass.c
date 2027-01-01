@@ -62,6 +62,13 @@
 /* maximum bytes per request */
 #define UFS_MAX_BYTES	(128 * 256 * 1024)
 
+/*
+ * Transfer limit used when taking over a controller and link that an earlier
+ * boot stage already initialized. Keep each request within a single 128 KiB
+ * chunk so the handoff does not rely on descriptor state left by that stage.
+ */
+#define UFS_PREINIT_MAX_BYTES	(128 * 1024)
+
 static inline bool ufshcd_is_hba_active(struct ufs_hba *hba);
 static inline void ufshcd_hba_stop(struct ufs_hba *hba);
 static int ufshcd_hba_enable(struct ufs_hba *hba);
@@ -2193,22 +2200,31 @@ static void ufshcd_def_desc_sizes(struct ufs_hba *hba)
 	hba->desc_size.hlth_desc = QUERY_DESC_HEALTH_DEF_SIZE;
 }
 
-static int ufs_start(struct ufs_hba *hba)
+/**
+ * ufshcd_init_device() - Finish UFS device initialization
+ * @hba: per adapter instance
+ * @pre_initialized: device was already initialized by an earlier boot stage
+ *
+ * Runs the post-link device setup shared by the normal and pre-initialized
+ * handoff paths. For a pre-initialized device the link is left untouched and
+ * only descriptor discovery and power information are refreshed.
+ */
+static int ufshcd_init_device(struct ufs_hba *hba, bool pre_initialized)
 {
 	struct ufs_dev_desc card = {0};
 	int ret;
-
-	ret = ufshcd_link_startup(hba);
-	if (ret)
-		return ret;
 
 	ret = ufshcd_verify_dev_init(hba);
 	if (ret)
 		return ret;
 
-	ret = ufshcd_complete_dev_init(hba);
-	if (ret)
-		return ret;
+	if (!pre_initialized) {
+		ret = ufshcd_complete_dev_init(hba);
+		if (ret)
+			return ret;
+	} else {
+		ufshcd_init_pwr_info(hba);
+	}
 
 	/* Init check for device descriptor sizes */
 	ufshcd_init_desc_sizes(hba);
@@ -2227,6 +2243,12 @@ static int ufs_start(struct ufs_hba *hba)
 		dev_err(hba->dev,
 			"%s: Failed getting max supported power mode\n",
 			__func__);
+	} else if (pre_initialized) {
+		/* The link already runs in the mode set up by the earlier stage */
+		memcpy(&hba->pwr_info, &hba->max_pwr_info.info,
+		       sizeof(hba->pwr_info));
+		debug("UFS Device %s is up!\n", hba->dev->name);
+		ufshcd_print_pwr_info(hba);
 	} else {
 		ret = ufshcd_change_power_mode(hba, &hba->max_pwr_info.info);
 		if (ret) {
@@ -2241,6 +2263,17 @@ static int ufs_start(struct ufs_hba *hba)
 	}
 
 	return 0;
+}
+
+static int ufs_start(struct ufs_hba *hba)
+{
+	int ret;
+
+	ret = ufshcd_link_startup(hba);
+	if (ret)
+		return ret;
+
+	return ufshcd_init_device(hba, false);
 }
 
 int ufshcd_probe(struct udevice *ufs_dev, struct ufs_hba_ops *hba_ops)
@@ -2320,6 +2353,46 @@ int ufshcd_probe(struct udevice *ufs_dev, struct ufs_hba_ops *hba_ops)
 	ufshcd_writel(hba, 0, REG_INTERRUPT_ENABLE);
 
 	mb(); /* flush previous writes */
+
+	/*
+	 * If a previous bootloader stage already brought up UFSHCI and the
+	 * UniPro link is live, quiesce its UTRL/UTMRL queues and hand over
+	 * to U-Boot's descriptor lists without resetting HCE or M-PHY.
+	 */
+	if ((hba->quirks & UFSHCD_QUIRK_KEEP_LINK_ACTIVE) &&
+	    (ufshcd_readl(hba, REG_CONTROLLER_ENABLE) & CONTROLLER_ENABLE) &&
+	    ufshcd_is_device_present(hba)) {
+		ufshcd_writel(hba, 0, REG_UTP_TRANSFER_REQ_LIST_RUN_STOP);
+		ufshcd_writel(hba, 0, REG_UTP_TASK_REQ_LIST_RUN_STOP);
+		/* Ensure run/stop clears reach hardware before polling */
+		wmb();
+
+		err = ufshcd_wait_for_register(hba,
+					       REG_UTP_TRANSFER_REQ_LIST_RUN_STOP,
+					       UTP_TRANSFER_REQ_LIST_RUN_STOP_BIT,
+					       0, 100);
+		if (!err)
+			err = ufshcd_wait_for_register(hba,
+						       REG_UTP_TASK_REQ_LIST_RUN_STOP,
+						       UTP_TASK_REQ_LIST_RUN_STOP_BIT,
+						       0, 100);
+		if (!err)
+			err = ufshcd_make_hba_operational(hba);
+		/*
+		 * The previous stage already completed device initialization, so
+		 * skip fDeviceInit handling and only verify readiness below.
+		 */
+		if (!err)
+			err = ufshcd_init_device(hba, true);
+		if (!err) {
+			scsi_plat->max_bytes_per_req = UFS_PREINIT_MAX_BYTES;
+			return 0;
+		}
+
+		dev_warn(hba->dev,
+			 "Pre-initialized UFS handoff failed (%d), falling back to full init\n",
+			 err);
+	}
 
 	/* Reset the attached device */
 	err = ufshcd_vops_device_reset(hba);

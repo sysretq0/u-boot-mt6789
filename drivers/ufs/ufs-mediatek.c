@@ -330,7 +330,11 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 		goto err_phy_power_on;
 	}
 
-	ufs_mtk_setup_ref_clk(hba, true);
+	if ((ufshcd_readl(hba, REG_CONTROLLER_ENABLE) & CONTROLLER_ENABLE) &&
+	    (ufshcd_readl(hba, REG_CONTROLLER_STATUS) & DEVICE_PRESENT))
+		hba->quirks |= UFSHCD_QUIRK_KEEP_LINK_ACTIVE;
+	else
+		ufs_mtk_setup_ref_clk(hba, true);
 	ufs_mtk_get_hw_ip_version(hba);
 
 	return 0;
@@ -412,6 +416,7 @@ static int ufs_mtk_probe(struct udevice *dev)
 }
 
 static const struct udevice_id ufs_mtk_ids[] = {
+	{ .compatible = "mediatek,mt6789-ufshci" },
 	{ .compatible = "mediatek,mt6878-ufshci" },
 	{ .compatible = "mediatek,mt8183-ufshci" },
 	{ .compatible = "mediatek,mt8195-ufshci" },
