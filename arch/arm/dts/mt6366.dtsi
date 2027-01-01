@@ -82,6 +82,10 @@
 				regulator-enable-ramp-delay = <270>;
 			};
 
+			mt6366_vm18_reg: vm18 {
+				regulator-enable-ramp-delay = <325>;
+			};
+
 			mt6366_vfe28_reg: vfe28 {
 				regulator-enable-ramp-delay = <270>;
 			};
@@ -128,6 +132,10 @@
 			mt6366_vsram_proc12_reg: vsram-proc12 {
 				regulator-enable-ramp-delay = <240>;
 				regulator-always-on;
+			};
+
+			mt6366_vsram_core_reg: vsram-core {
+				regulator-enable-ramp-delay = <240>;
 			};
 
 			mt6366_vemc_reg: vemc {
