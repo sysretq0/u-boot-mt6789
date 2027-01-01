@@ -39,6 +39,15 @@ config BUTTON_GPIO
 	  The GPIO driver must used driver model. Buttons are configured using
 	  the device tree.
 
+config BUTTON_MTK_KPD
+	bool "MediaTek keypad matrix buttons"
+	depends on BUTTON && ARCH_MEDIATEK && CLK
+	help
+	  Enable UCLASS_BUTTON support for the MediaTek keypad matrix
+	  controller (mediatek,mt6779-keypad) using the standard
+	  linux,keymap binding. The matrix keys are described in the device
+	  tree and reported as buttons through the U-Boot button uclass.
+
 config BUTTON_MTK_PMIC_KEYS
 	bool "MediaTek MT6358/MT6366 PMIC keys"
 	depends on BUTTON && DM_PMIC && ARCH_MEDIATEK
