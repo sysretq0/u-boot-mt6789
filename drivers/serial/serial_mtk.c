@@ -252,15 +252,27 @@ static int mtk_serial_pending(struct udevice *dev, bool input)
 static int mtk_serial_probe(struct udevice *dev)
 {
 	struct mtk_serial_priv *priv = dev_get_priv(dev);
+	int ret;
+
+	/*
+	 * Enable the clocks before touching any UART register. On some SoCs an
+	 * earlier boot stage can leave the UART clock gated.
+	 */
+	ret = clk_enable(&priv->clk);
+	if (ret)
+		return ret;
+
+	if (priv->clk_bus.dev) {
+		ret = clk_enable(&priv->clk_bus);
+		if (ret)
+			return ret;
+	}
 
 	/* Disable interrupt */
 	writel(0, &priv->regs->ier);
 
 	writel(UART_MCRVAL, &priv->regs->mcr);
 	writel(UART_FCRVAL, &priv->regs->fcr);
-
-	clk_enable(&priv->clk);
-	clk_enable(&priv->clk_bus);
 
 	return 0;
 }
