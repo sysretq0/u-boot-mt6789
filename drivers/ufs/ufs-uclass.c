@@ -1717,7 +1717,9 @@ static int ufs_scsi_exec(struct udevice *scsi_dev, struct scsi_cmd *pccb)
 	if (pccb->datalen)
 		ufshcd_cache_flush(pccb->pdata, pccb->datalen);
 
-	ufshcd_send_command(hba, TASK_TAG);
+	result = ufshcd_send_command(hba, TASK_TAG);
+	if (result)
+		return result;
 
 	if (pccb->datalen)
 		ufshcd_cache_invalidate(pccb->pdata, pccb->datalen);
