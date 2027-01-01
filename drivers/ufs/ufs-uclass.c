@@ -419,8 +419,9 @@ static inline int ufshcd_get_lists_status(u32 reg)
  */
 static void ufshcd_enable_run_stop_reg(struct ufs_hba *hba)
 {
-	ufshcd_writel(hba, UTP_TASK_REQ_LIST_RUN_STOP_BIT,
-		      REG_UTP_TASK_REQ_LIST_RUN_STOP);
+	if (hba->utmrdl)
+		ufshcd_writel(hba, UTP_TASK_REQ_LIST_RUN_STOP_BIT,
+			      REG_UTP_TASK_REQ_LIST_RUN_STOP);
 	ufshcd_writel(hba, UTP_TRANSFER_REQ_LIST_RUN_STOP_BIT,
 		      REG_UTP_TRANSFER_REQ_LIST_RUN_STOP);
 }
@@ -471,10 +472,15 @@ static int ufshcd_make_hba_operational(struct ufs_hba *hba)
 		      REG_UTP_TRANSFER_REQ_LIST_BASE_L);
 	ufshcd_writel(hba, upper_32_bits(dev_phys_to_bus(hba->dev, (phys_addr_t)(uintptr_t)(hba->utrdl))),
 		      REG_UTP_TRANSFER_REQ_LIST_BASE_H);
-	ufshcd_writel(hba, lower_32_bits(dev_phys_to_bus(hba->dev, (phys_addr_t)(uintptr_t)(hba->utmrdl))),
-		      REG_UTP_TASK_REQ_LIST_BASE_L);
-	ufshcd_writel(hba, upper_32_bits(dev_phys_to_bus(hba->dev, (phys_addr_t)(uintptr_t)(hba->utmrdl))),
-		      REG_UTP_TASK_REQ_LIST_BASE_H);
+	if (hba->utmrdl) {
+		dma_addr_t utmrdl = dev_phys_to_bus(hba->dev,
+						    (phys_addr_t)(uintptr_t)hba->utmrdl);
+
+		ufshcd_writel(hba, lower_32_bits(utmrdl),
+			      REG_UTP_TASK_REQ_LIST_BASE_L);
+		ufshcd_writel(hba, upper_32_bits(utmrdl),
+			      REG_UTP_TASK_REQ_LIST_BASE_H);
+	}
 
 	/*
 	 * Make sure base address and interrupt setup are updated before
