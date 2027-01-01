@@ -342,11 +342,32 @@ err_clk_enable:
 	return err;
 }
 
+static int ufs_mtk_check_sip_res(struct ufs_hba *hba,
+				 const struct arm_smccc_res *res)
+{
+	long ret = (long)res->a0;
+
+	if (ret == ARM_SMCCC_RET_NOT_SUPPORTED) {
+		dev_err(hba->dev, "UFS SiP reset SMC not supported\n");
+		return -EOPNOTSUPP;
+	}
+	if (ret < 0) {
+		dev_err(hba->dev, "UFS SiP reset SMC failed: %ld\n", ret);
+		return -EIO;
+	}
+
+	return 0;
+}
+
 static int ufs_mtk_device_reset(struct ufs_hba *hba)
 {
 	struct arm_smccc_res res;
+	int ret;
 
 	ufs_mtk_device_reset_ctrl(0, res);
+	ret = ufs_mtk_check_sip_res(hba, &res);
+	if (ret)
+		return ret;
 
 	/*
 	 * The reset signal is active low. UFS devices shall detect
@@ -358,6 +379,9 @@ static int ufs_mtk_device_reset(struct ufs_hba *hba)
 	udelay(13);
 
 	ufs_mtk_device_reset_ctrl(1, res);
+	ret = ufs_mtk_check_sip_res(hba, &res);
+	if (ret)
+		return ret;
 
 	/* Some devices may need time to respond to rst_n */
 	mdelay(13);
