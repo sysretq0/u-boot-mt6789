@@ -1706,7 +1706,9 @@ static int ufs_scsi_exec(struct udevice *scsi_dev, struct scsi_cmd *pccb)
 	u32 upiu_flags;
 	int ocs, result = 0;
 	u8 scsi_status;
+	int retries = 1;
 
+retry:
 	pccb->status = 0;
 	pccb->sensedatalen = 0;
 
@@ -1735,8 +1737,20 @@ static int ufs_scsi_exec(struct udevice *scsi_dev, struct scsi_cmd *pccb)
 			scsi_status = result & MASK_SCSI_STATUS;
 			if (scsi_status) {
 				pccb->status = scsi_status;
-				if (scsi_status == S_CHECK_COND)
+				if (scsi_status == S_CHECK_COND) {
 					ufs_scsi_copy_sense(hba, pccb);
+					if (retries-- > 0 &&
+					    pccb->sensedatalen >= 3 &&
+					    (pccb->sense_buf[2] & 0x0f) ==
+					    SENSE_UNIT_ATTENTION)
+						goto retry;
+				}
+				dev_dbg(hba->dev, "scsi status=0x%02x (cmd=0x%02x lun=%d sk=0x%x asc=0x%x)\n",
+					scsi_status, pccb->cmd[0], pccb->lun,
+					pccb->sensedatalen >= 3 ?
+						(pccb->sense_buf[2] & 0x0f) : 0,
+					pccb->sensedatalen >= 13 ?
+						pccb->sense_buf[12] : 0);
 				return -EINVAL;
 			}
 
