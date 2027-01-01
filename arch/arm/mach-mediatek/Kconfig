@@ -17,6 +17,15 @@ config TARGET_MT7622
 	  including UART, SPI, USB3.0, SD and MMC cards, NAND, SNFI, PWM, PCIe,
 	  Gigabit Ethernet, I2C, built-in Wi-Fi, and PCIe.
 
+config TARGET_MT6789
+	bool "MediaTek MT6789 SoC"
+	select ARM64
+	help
+	  The MediaTek MT6789 is an ARM64-based SoC with two Cortex-A76
+	  performance cores and six Cortex-A55 efficiency cores. It includes
+	  UFS, USB, UART, SPI, I2C, PMIC wrapper and MIPI DSI display support.
+	  It is used on the Advan X1 smartphone.
+
 config TARGET_MT7623
 	bool "MediaTek MT7623 SoC"
 	select CPU_V7A
@@ -158,6 +167,15 @@ config TARGET_MT8518
 endchoice
 
 if ARM64
+
+config MTK_MEM_MAP_GENERIC
+	bool
+	default !TARGET_MT6789
+	help
+	  Use the generic MediaTek memory map from armv8-mem-map.c instead
+	  of providing a SoC specific memory map. Targets with a custom
+	  memory map, such as the MT6789, provide their own mem_map and do
+	  not select this option.
 
 config MTK_MEM_MAP_DDR_BASE_PHY
 	hex "DDR physical base address"

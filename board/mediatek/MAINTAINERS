@@ -42,3 +42,21 @@ M:	Julien Stephan <jstephan@baylibre.com>
 S:	Maintained
 F:	configs/mt8195.config
 F:	configs/mt8395_genio_1200_evk_defconfig
+
+ADVAN X1 (MEDIATEK MT6789)
+M:	sysretq0 <sysretq0@proton.me>
+S:	Maintained
+F:	arch/arm/dts/mt6789.dtsi
+F:	arch/arm/dts/mt6789-advan-x1.dts
+F:	arch/arm/mach-mediatek/mt6789/
+F:	configs/mt6789_advan_x1_defconfig
+F:	drivers/button/button-mtk-kpd.c
+F:	drivers/button/button-mtk-pmic-keys.c
+F:	drivers/clk/mediatek/clk-mt6789.c
+F:	drivers/pinctrl/mediatek/pinctrl-mt6789.c
+F:	include/dt-bindings/clock/mt6789-clk.h
+F:	include/dt-bindings/memory/mediatek,mt6789-memory-port.h
+F:	include/dt-bindings/pinctrl/mt6789-pinfunc.h
+F:	include/dt-bindings/power/mt6789-power.h
+F:	include/dt-bindings/reset/mt6789-resets.h
+F:	include/dt-bindings/thermal/mediatek,lvts-thermal.h
