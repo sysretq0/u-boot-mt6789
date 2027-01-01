@@ -680,19 +680,14 @@ static const struct udevice_id mtk_pmic_ids[] = {
 	{ }
 };
 
-static int mtk_pwrap_find_slave(const struct pwrap_slv_type **slave, ofnode pmic_node)
+static int mtk_pwrap_find_slave(const struct pwrap_slv_type **slave,
+				ofnode pmic_node)
 {
 	const struct udevice_id *of_match = mtk_pmic_ids;
-	const char *pmic_name;
-
-	pmic_name = ofnode_get_property(pmic_node, "compatible", NULL);
-	if (!pmic_name) {
-		log_err("%s: missing compatible property\n", __func__);
-		return -EINVAL;
-	}
 
 	while (of_match->compatible) {
-		if (!strcmp(of_match->compatible, pmic_name)) {
+		if (ofnode_device_is_compatible(pmic_node,
+						of_match->compatible)) {
 			*slave = (struct pwrap_slv_type *)of_match->data;
 			return 0;
 		}
