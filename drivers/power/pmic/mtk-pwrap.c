@@ -10,6 +10,7 @@
 #include <clk.h>
 #include <dm.h>
 #include <dm/device_compat.h>
+#include <dm/lists.h>
 #include <linux/bitfield.h>
 #include <linux/err.h>
 #include <power/pmic.h>
@@ -812,7 +813,7 @@ static int mtk_pwrap_probe(struct udevice *dev)
 
 static int mtk_pwrap_bind(struct udevice *dev)
 {
-	ofnode pmic_node, regulators_node;
+	ofnode pmic_node, regulators_node, keys_node;
 	int children;
 	const struct pmic_child_info *pmic_children_info;
 
@@ -841,6 +842,14 @@ static int mtk_pwrap_bind(struct udevice *dev)
 			dev_dbg(dev, "no children found\n");
 	} else {
 		dev_dbg(dev, "regulators subnode not found\n");
+	}
+
+	keys_node = ofnode_find_subnode(pmic_node, "keys");
+	if (ofnode_valid(keys_node) && ofnode_is_enabled(keys_node)) {
+		int ret = lists_bind_fdt(dev, keys_node, NULL, NULL, false);
+
+		if (ret && ret != -ENOENT)
+			dev_dbg(dev, "failed to bind PMIC keys: %d\n", ret);
 	}
 
 	return 0;
