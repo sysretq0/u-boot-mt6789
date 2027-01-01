@@ -920,8 +920,14 @@ static int ufshcd_send_command(struct ufs_hba *hba, unsigned int task_tag)
 	unsigned long start;
 	u32 intr_status;
 	u32 enabled_intr_status;
+	u32 db_mask = 1U << task_tag;
 
-	ufshcd_writel(hba, 1 << task_tag, REG_UTP_TRANSFER_REQ_DOOR_BELL);
+	/* Clear any stale transfer completion interrupt before ringing doorbell */
+	ufshcd_writel(hba, UTP_TRANSFER_REQ_COMPL, REG_INTERRUPT_STATUS);
+	/* Ensure interrupt status clear completes before writing doorbell */
+	wmb();
+
+	ufshcd_writel(hba, db_mask, REG_UTP_TRANSFER_REQ_DOOR_BELL);
 
 	/* Make sure doorbell reg is updated before reading interrupt status */
 	wmb();
@@ -930,13 +936,16 @@ static int ufshcd_send_command(struct ufs_hba *hba, unsigned int task_tag)
 	do {
 		intr_status = ufshcd_readl(hba, REG_INTERRUPT_STATUS);
 		enabled_intr_status = intr_status & hba->intr_mask;
-		ufshcd_writel(hba, intr_status, REG_INTERRUPT_STATUS);
+		if (intr_status)
+			ufshcd_writel(hba, intr_status, REG_INTERRUPT_STATUS);
 
 		if (hba->max_pwr_info.info.pwr_rx != SLOWAUTO_MODE &&
 		    hba->max_pwr_info.info.pwr_tx != SLOWAUTO_MODE) {
 			if (get_timer(start) > QUERY_REQ_TIMEOUT) {
 				dev_err(hba->dev,
-					"Timedout waiting for UTP response\n");
+					"Timedout waiting for UTP response (db=0x%x is=0x%x)\n",
+					ufshcd_readl(hba, REG_UTP_TRANSFER_REQ_DOOR_BELL),
+					intr_status);
 				return -ETIMEDOUT;
 			}
 		}
@@ -947,7 +956,19 @@ static int ufshcd_send_command(struct ufs_hba *hba, unsigned int task_tag)
 
 			return -1;
 		}
-	} while (!(enabled_intr_status & UTP_TRANSFER_REQ_COMPL));
+
+		udelay(1);
+	} while ((ufshcd_readl(hba, REG_UTP_TRANSFER_REQ_DOOR_BELL) & db_mask) &&
+		 !(enabled_intr_status & UTP_TRANSFER_REQ_COMPL));
+
+	/* Ensure the doorbell bit has fully cleared before reading DMA buffers */
+	while (ufshcd_readl(hba, REG_UTP_TRANSFER_REQ_DOOR_BELL) & db_mask) {
+		if (get_timer(start) > QUERY_REQ_TIMEOUT) {
+			dev_err(hba->dev, "Timedout waiting for UTRLDBR clear\n");
+			return -ETIMEDOUT;
+		}
+		udelay(1);
+	}
 
 	return 0;
 }
