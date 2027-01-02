@@ -51,6 +51,7 @@
 
 #define DISP_REG_OVL_OFFSET	0x03c
 
+#define DISP_REG_OVL_PITCH_MSB	0x040
 #define DISP_REG_OVL_PITCH	0x044
 #define OVL_PITCH_LSB			GENMASK(15, 0)
 #define OVL_CONST_BLEND			BIT(28)
@@ -97,9 +98,11 @@ void mtk_ovl_config(struct udevice *dev, const struct display_timing *timing)
 	u32 width = timing->hactive.typ;
 	u32 height = timing->vactive.typ;
 
-	/* The overlay is the head of the pipeline, not fed by another block. */
-	mtk_disp_comp_update(dev, DISP_REG_OVL_DATAPATH_CON, 0,
-			     OVL_BGCLR_SEL_IN);
+	/*
+	 * The overlay is the head of the pipeline, not fed by another block.
+	 * Start from a clean datapath control like the validated cold init.
+	 */
+	mtk_disp_comp_write(dev, DISP_REG_OVL_DATAPATH_CON, OVL_LAYER_SMI_ID_EN);
 
 	if (width != 0 && height != 0)
 		mtk_disp_comp_write(dev, DISP_REG_OVL_ROI_SIZE,
@@ -165,13 +168,14 @@ int mtk_ovl_layer(struct udevice *dev, const struct video_uc_plat *plat,
 	/* opaque layer with alpha blending on, as Linux sets it up */
 	mtk_disp_comp_write(dev, DISP_REG_OVL_CON,
 			    FIELD_PREP(OVL_CON_CLRFMT, OVL_CON_CLRFMT_ARGB8888) |
-			    FIELD_PREP(OVL_CON_ALPHA, 0xff) | OVL_CON_AEN);
+			    FIELD_PREP(OVL_CON_ALPHA, 0xff));
 
 	/*
 	 * The framebuffer has no real per-pixel alpha channel, so without
 	 * OVL_CONST_BLEND the hardware reads the (zero) alpha byte from
 	 * memory and blends the whole layer as fully transparent.
 	 */
+	mtk_disp_comp_write(dev, DISP_REG_OVL_PITCH_MSB, 0);
 	mtk_disp_comp_write(dev, DISP_REG_OVL_PITCH,
 			    FIELD_PREP(OVL_PITCH_LSB, pitch) | OVL_CONST_BLEND);
 

@@ -672,8 +672,6 @@ static void mtk_dsi_set_display_mode(struct mtk_dsi_priv *dsi,
 	priv->xsize = timing->hactive.typ;
 	priv->ysize = timing->vactive.typ;
 	priv->bpix = VIDEO_BPP32;
-
-	mtk_dsi_config_vdo_timing(dsi, timing);
 }
 
 static void mtk_dsi_set_mode(struct mtk_dsi_priv *dsi)
@@ -798,7 +796,11 @@ static int mtk_dsi_power_on(struct mtk_dsi_priv *dsi,
 
 	mtk_dsi_set_vm_cmd(dsi);
 
+	mtk_dsi_config_vdo_timing(dsi, timing);
+
 	mtk_dsi_set_interrupt_enable(dsi);
+
+	mtk_dsi_lane_ready(dsi);
 
 	return 0;
 
@@ -1233,38 +1235,7 @@ static int mtk_dsi_probe(struct udevice *dev)
 		return ret;
 	}
 
-	ret = mtk_disp_mutex_ovl_dsi_enable(dsi->mutex);
-	if (ret)
-		goto err_power_off;
-
-	dsi->data->ddp_connect(dsi->mmsys_base);
-
-	for (i = 0; i < dsi->data->path_len; i++) {
-		if (dsi->data->path[i].config)
-			dsi->data->path[i].config(dsi->comps[i], &timing);
-		if (dsi->data->path[i].config_dsc)
-			dsi->data->path[i].config_dsc(dsi->comps[i], &timing,
-						      ((struct mipi_dsi_panel_plat *)
-						       dev_get_plat(dsi->panel))->dsc);
-		dsi->data->path[i].start(dsi->comps[i]);
-	}
-
 	mtk_dsi_set_display_mode(dsi, &timing);
-
-	mtk_dsi_lane_ready(dsi);
-
-	/* the overlay comes first in every path */
-	ret = mtk_ovl_layer(dsi->comps[0], plat, &timing);
-	if (ret)
-		goto err_power_off;
-
-	for (i = 0; i < dsi->data->path_len; i++) {
-		if (!dsi->data->path[i].layer)
-			continue;
-		ret = dsi->data->path[i].layer(dsi->comps[i], plat, &timing);
-		if (ret)
-			goto err_power_off;
-	}
 
 	video_set_flush_dcache(dev, true);
 
@@ -1278,6 +1249,35 @@ static int mtk_dsi_probe(struct udevice *dev)
 	if (ret) {
 		dev_err(dev, "failed to enable backlight\n");
 		goto err_power_off;
+	}
+
+	dsi->data->ddp_connect(dsi->mmsys_base);
+
+	ret = mtk_disp_mutex_ovl_dsi_enable(dsi->mutex);
+	if (ret)
+		goto err_power_off;
+
+	for (i = 0; i < dsi->data->path_len; i++) {
+		if (dsi->data->path[i].config)
+			dsi->data->path[i].config(dsi->comps[i], &timing);
+		if (dsi->data->path[i].config_dsc)
+			dsi->data->path[i].config_dsc(dsi->comps[i], &timing,
+						      ((struct mipi_dsi_panel_plat *)
+						       dev_get_plat(dsi->panel))->dsc);
+		dsi->data->path[i].start(dsi->comps[i]);
+	}
+
+	/* the overlay comes first in every path */
+	ret = mtk_ovl_layer(dsi->comps[0], plat, &timing);
+	if (ret)
+		goto err_power_off;
+
+	for (i = 0; i < dsi->data->path_len; i++) {
+		if (!dsi->data->path[i].layer)
+			continue;
+		ret = dsi->data->path[i].layer(dsi->comps[i], plat, &timing);
+		if (ret)
+			goto err_power_off;
 	}
 
 	mtk_dsi_output_enable(dsi);

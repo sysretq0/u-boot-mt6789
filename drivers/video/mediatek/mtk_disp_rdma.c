@@ -94,6 +94,12 @@ void mtk_rdma_config(struct udevice *dev, const struct display_timing *timing)
 
 void mtk_rdma_start(struct udevice *dev)
 {
+	struct mtk_disp_rdma_priv *rdma = dev_get_priv(dev);
+
+	/* Memory mode is enabled together with the engine once the address is set. */
+	if (rdma->memory_mode)
+		return;
+
 	mtk_disp_comp_update(dev, DISP_REG_RDMA_GLOBAL_CON, RDMA_ENGINE_EN,
 			     RDMA_ENGINE_EN);
 }
@@ -113,9 +119,8 @@ int mtk_rdma_layer(struct udevice *dev, const struct video_uc_plat *plat,
 	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_GMC_SETTING_0, RDMA_MEM_GMC);
 	mtk_smi_larb_port_set_pa(rdma->comp.larb, rdma->comp.larb_port);
 	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_START_ADDR, plat->base);
-	mtk_disp_comp_update(dev, DISP_REG_RDMA_GLOBAL_CON,
-			     RDMA_MODE_MEMORY | RDMA_ENGINE_EN,
-			     RDMA_MODE_MEMORY | RDMA_ENGINE_EN);
+	mtk_disp_comp_write(dev, DISP_REG_RDMA_GLOBAL_CON,
+			    RDMA_MODE_MEMORY | RDMA_ENGINE_EN);
 
 	return 0;
 }

@@ -199,6 +199,7 @@ static const struct mtk_disp_mutex_data mt8189_mutex_data = {
 static void mtk_disp_mutex_enable(struct udevice *dev, u32 mod, u32 sof)
 {
 	mtk_disp_comp_write(dev, DISP_MUTEX_MOD0(MUTEX_DISP_ID), mod);
+	mtk_disp_comp_write(dev, DISP_MUTEX_MOD1(MUTEX_DISP_ID), 0);
 	mtk_disp_comp_write(dev, DISP_MUTEX_SOF(MUTEX_DISP_ID), sof);
 	mtk_disp_comp_write(dev, DISP_MUTEX_EN(MUTEX_DISP_ID), MUTEX_EN);
 }
