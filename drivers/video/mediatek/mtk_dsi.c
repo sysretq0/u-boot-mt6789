@@ -69,7 +69,6 @@ DECLARE_GLOBAL_DATA_PTR;
 #define DSI_RESET		      BIT(0)
 #define DSI_EN			      BIT(1)
 #define DPHY_RESET		      BIT(2)
-#define DSI_CM_WAIT_FIFO_FULL_EN      BIT(27)
 
 #define DSI_MODE_CTRL		0x14
 #define MODE_CON		      GENMASK(1, 0)
@@ -157,8 +156,6 @@ DECLARE_GLOBAL_DATA_PTR;
  */
 #define DSI_SHADOW_DEBUG	0x190
 #define DSI_SHADOW_DEBUG_MT8188	0xc00
-#define DSI_DEBUG_SEL		0x170
-#define MM_RST_SEL		      BIT(9)
 #define FORCE_COMMIT		       BIT(0)
 #define BYPASS_SHADOW		       BIT(1)
 
@@ -243,8 +240,6 @@ struct mtk_dsi_comp {
  * @host_cmdq_off: offset of the host command queue
  * @skip_power_off: leave the pipeline running when U-Boot hands off
  * @force_cmd_mode: put the engine in command mode after an engine reset
- * @wait_fifo: wait for the LP FIFO to be full before sending commands
- * @mm_rst_sel: select the mmsys reset for the engine
  */
 struct mtk_dsi_data {
 	const struct mtk_dsi_comp *path;
@@ -256,8 +251,6 @@ struct mtk_dsi_data {
 	u32 host_cmdq_off;
 	bool skip_power_off;
 	bool force_cmd_mode;
-	bool wait_fifo;
-	bool mm_rst_sel;
 };
 
 /* the paths are the main ones of the Linux mtk_drm_drv driver data */
@@ -327,8 +320,6 @@ static const struct mtk_dsi_data mt6789_dsi_data = {
 	.host_cmdq_off = 0xd00,
 	.skip_power_off = true,
 	.force_cmd_mode = true,
-	.wait_fifo = true,
-	.mm_rst_sel = true,
 };
 
 static inline struct mtk_dsi_priv *host_to_dsi(struct mipi_dsi_host *host)
@@ -352,13 +343,6 @@ static void mtk_dsi_shadow_debug(struct mtk_dsi_priv *dsi)
 
 static void mtk_dsi_enable(struct mtk_dsi_priv *dsi)
 {
-	if (dsi->data->wait_fifo)
-		mtk_dsi_mask(dsi, DSI_CON_CTRL, DSI_CM_WAIT_FIFO_FULL_EN,
-			     DSI_CM_WAIT_FIFO_FULL_EN);
-
-	if (dsi->data->mm_rst_sel)
-		mtk_dsi_mask(dsi, DSI_DEBUG_SEL, MM_RST_SEL, MM_RST_SEL);
-
 	mtk_dsi_mask(dsi, DSI_CON_CTRL, DSI_EN, DSI_EN);
 }
 

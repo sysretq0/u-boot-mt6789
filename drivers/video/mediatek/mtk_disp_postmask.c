@@ -14,9 +14,6 @@
 #define DISP_POSTMASK_EN	0x000
 #define POSTMASK_EN		BIT(0)
 
-#define DISP_POSTMASK_CFG	0x020
-#define POSTMASK_RELAY_MODE	BIT(0)
-
 #define DISP_POSTMASK_SIZE	0x030
 #define DISP_POSTMASK_SIZE_HSIZE	GENMASK(28, 16)
 #define DISP_POSTMASK_SIZE_VSIZE	GENMASK(12, 0)
@@ -30,7 +27,6 @@ void mtk_postmask_config(struct udevice *dev,
 	     FIELD_PREP(DISP_POSTMASK_SIZE_VSIZE, timing->vactive.typ);
 
 	mtk_disp_comp_write(dev, DISP_POSTMASK_SIZE, sz);
-	mtk_disp_comp_write(dev, DISP_POSTMASK_CFG, POSTMASK_RELAY_MODE);
 }
 
 void mtk_postmask_start(struct udevice *dev)

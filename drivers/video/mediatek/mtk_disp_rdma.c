@@ -15,6 +15,7 @@
 #include <linux/bitfield.h>
 #include <linux/bitops.h>
 #include <linux/sizes.h>
+#include <mtk_smi.h>
 #include <video.h>
 
 #include "mtk_disp_comp.h"
@@ -100,6 +101,7 @@ void mtk_rdma_start(struct udevice *dev)
 int mtk_rdma_layer(struct udevice *dev, const struct video_uc_plat *plat,
 		   const struct display_timing *timing)
 {
+	struct mtk_disp_rdma_priv *rdma = dev_get_priv(dev);
 	u32 pitch = timing->hactive.typ * VNBYTES(VIDEO_BPP32);
 
 	if (upper_32_bits(plat->base))
@@ -109,6 +111,7 @@ int mtk_rdma_layer(struct udevice *dev, const struct video_uc_plat *plat,
 			    RDMA_MEM_MODE_INPUT_FORMAT_RGBA8888);
 	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_SRC_PITCH, pitch);
 	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_GMC_SETTING_0, RDMA_MEM_GMC);
+	mtk_smi_larb_port_set_pa(rdma->comp.larb, rdma->comp.larb_port);
 	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_START_ADDR, plat->base);
 	mtk_disp_comp_update(dev, DISP_REG_RDMA_GLOBAL_CON,
 			     RDMA_MODE_MEMORY | RDMA_ENGINE_EN,
