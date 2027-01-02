@@ -466,7 +466,7 @@ static int icnl9922c_panel_probe(struct udevice *dev)
 
 	ret = pinctrl_select_state(dev, "default");
 	if (ret && ret != -ENODEV)
-		return ret;
+		dev_warn(dev, "pinctrl select failed: %d\n", ret);
 
 	plat->lanes = 4;
 	plat->format = MIPI_DSI_FMT_RGB888;
