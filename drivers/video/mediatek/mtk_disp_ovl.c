@@ -100,8 +100,12 @@ void mtk_ovl_config(struct udevice *dev, const struct display_timing *timing)
 
 	/*
 	 * The overlay is the head of the pipeline, not fed by another block.
-	 * Start from a clean datapath control like the validated cold init.
+	 * Reset it before programming it: the reset clears the configuration
+	 * registers, so it has to come first, like the validated cold init.
 	 */
+	mtk_disp_comp_write(dev, DISP_REG_OVL_RST, 1);
+	mtk_disp_comp_write(dev, DISP_REG_OVL_RST, 0);
+
 	mtk_disp_comp_write(dev, DISP_REG_OVL_DATAPATH_CON, OVL_LAYER_SMI_ID_EN);
 
 	if (width != 0 && height != 0)
@@ -111,9 +115,6 @@ void mtk_ovl_config(struct udevice *dev, const struct display_timing *timing)
 
 	/* the background must be opaque black, or alpha blending has no effect */
 	mtk_disp_comp_write(dev, DISP_REG_OVL_ROI_BGCLR, OVL_COLOR_ALPHA);
-
-	mtk_disp_comp_write(dev, DISP_REG_OVL_RST, 1);
-	mtk_disp_comp_write(dev, DISP_REG_OVL_RST, 0);
 }
 
 /*
@@ -137,8 +138,6 @@ static void mtk_ovl_layer_on(struct udevice *dev)
 	struct mtk_disp_ovl_priv *ovl = dev_get_priv(dev);
 	u32 gmc_thrshd_l, gmc_thrshd_h, gmc;
 
-	mtk_disp_comp_write(dev, DISP_REG_OVL_RDMA0_CTRL, RDMA0_EN);
-
 	gmc_thrshd_l = GMC_THRESHOLD_LOW >> (GMC_THRESHOLD_BITS - ovl->data->gmc_bits);
 	gmc_thrshd_h = GMC_THRESHOLD_HIGH >> (GMC_THRESHOLD_BITS - ovl->data->gmc_bits);
 	if (ovl->data->gmc_bits == 10)
@@ -147,6 +146,8 @@ static void mtk_ovl_layer_on(struct udevice *dev)
 		gmc = gmc_thrshd_l | gmc_thrshd_l << 8 |
 		      gmc_thrshd_h << 16 | gmc_thrshd_h << 24;
 	mtk_disp_comp_write(dev, DISP_REG_OVL_RDMA_GMC, gmc);
+
+	mtk_disp_comp_write(dev, DISP_REG_OVL_RDMA0_CTRL, RDMA0_EN);
 
 	mtk_disp_comp_update(dev, DISP_REG_OVL_SRC_CON, L0_EN, L0_EN);
 }
@@ -189,9 +190,11 @@ int mtk_ovl_layer(struct udevice *dev, const struct video_uc_plat *plat,
 	/*
 	 * Without an IOMMU driver the overlay reads the framebuffer with a
 	 * physical address, so take its larb port out of the translated
-	 * address space now that the larb is ungated.
+	 * address space now that the larb is ungated.  Keep the RDMA engine
+	 * disabled while the address and its thresholds are programmed.
 	 */
 	mtk_smi_larb_port_set_pa(ovl->comp.larb, ovl->comp.larb_port);
+	mtk_disp_comp_write(dev, DISP_REG_OVL_RDMA0_CTRL, 0);
 
 	mtk_disp_comp_write(dev, DISP_REG_OVL_ADDR, plat->base);
 
