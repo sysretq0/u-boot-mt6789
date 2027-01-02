@@ -1346,6 +1346,23 @@ MTK_GATE_CLK_TREE(ext_clock_rates, imp_iic_wrap_c_clks_tree, imp_iic_wrap_c_clks
 MTK_GATE_CLK_TREE(ext_clock_rates, imp_iic_wrap_n_clks_tree, imp_iic_wrap_n_clks);
 MTK_GATE_CLK_TREE(ext_clock_rates, imp_iic_wrap_w_clks_tree, imp_iic_wrap_w_clks);
 MTK_GATE_CLK_TREE(ext_clock_rates, imp_iic_wrap_en_clks_tree, imp_iic_wrap_en_clks);
+#ifdef CLK_MDP_NR_CLK
+#define MDP_FCLK(_id) FIXED_CLK(_id, 0, 0, 26 * MHZ)
+static const struct mtk_fixed_clk mt6789_mdpsys_fclks[] = {
+	MDP_FCLK(0), MDP_FCLK(1), MDP_FCLK(2), MDP_FCLK(3),
+	MDP_FCLK(4), MDP_FCLK(5), MDP_FCLK(6), MDP_FCLK(7),
+	MDP_FCLK(8), MDP_FCLK(9), MDP_FCLK(10), MDP_FCLK(11),
+	MDP_FCLK(12), MDP_FCLK(13), MDP_FCLK(14), MDP_FCLK(15),
+};
+
+static const struct mtk_clk_tree mt6789_mdpsys_clk_tree = {
+	.ext_clk_rates = ext_clock_rates,
+	.num_ext_clks = ARRAY_SIZE(ext_clock_rates),
+	.fclks = mt6789_mdpsys_fclks,
+	.num_fclks = ARRAY_SIZE(mt6789_mdpsys_fclks),
+};
+#endif
+
 MTK_GATE_CLK_TREE(ext_clock_rates, mm_clks_tree, mm_clks);
 
 static const struct udevice_id mt6789_apmixedsys_match[] = {
@@ -1393,6 +1410,12 @@ static const struct udevice_id mt6789_clk_gate_match[] = {
 		.compatible = "mediatek,mt6789-mmsys",
 		.data = (ulong)&mm_clks_tree,
 	},
+#ifdef CLK_MDP_NR_CLK
+	{
+		.compatible = "mediatek,mt6789-mdpsys",
+		.data = (ulong)&mt6789_mdpsys_clk_tree,
+	},
+#endif
 	{ }
 };
 
