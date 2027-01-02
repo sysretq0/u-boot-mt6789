@@ -14,6 +14,7 @@
 #include <div64.h>
 #include <dm.h>
 #include <dm/device_compat.h>
+#include <dm/pinctrl.h>
 #include <errno.h>
 #include <generic-phy.h>
 #include <linux/bitfield.h>
@@ -672,6 +673,7 @@ static void mtk_dsi_set_display_mode(struct mtk_dsi_priv *dsi,
 	priv->xsize = timing->hactive.typ;
 	priv->ysize = timing->vactive.typ;
 	priv->bpix = VIDEO_BPP32;
+	priv->format = VIDEO_X8R8G8B8;
 }
 
 static void mtk_dsi_set_mode(struct mtk_dsi_priv *dsi)
@@ -1126,6 +1128,10 @@ static int mtk_dsi_probe(struct udevice *dev)
 	/* Before relocation we don't need to do anything */
 	if (!(gd->flags & GD_FLG_RELOC))
 		return 0;
+
+	ret = pinctrl_select_state(dev, "default");
+	if (ret && ret != -ENODEV)
+		dev_warn(dev, "pinctrl select failed: %s\n", errno_str(ret));
 
 	dsi->dev = dev;
 	dsi->data = (const struct mtk_dsi_data *)dev_get_driver_data(dev);

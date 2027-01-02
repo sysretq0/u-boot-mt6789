@@ -6,6 +6,7 @@
 #include <asm/gpio.h>
 #include <backlight.h>
 #include <dm.h>
+#include <dm/pinctrl.h>
 #include <dm/device_compat.h>
 #include <errno.h>
 #include <linux/delay.h>
@@ -462,6 +463,10 @@ static int icnl9922c_panel_probe(struct udevice *dev)
 	struct icnl9922c_panel_priv *priv = dev_get_priv(dev);
 	struct mipi_dsi_panel_plat *plat = dev_get_plat(dev);
 	int ret;
+
+	ret = pinctrl_select_state(dev, "default");
+	if (ret && ret != -ENODEV)
+		return ret;
 
 	plat->lanes = 4;
 	plat->format = MIPI_DSI_FMT_RGB888;

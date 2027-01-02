@@ -1260,8 +1260,8 @@
 	bootph-all;
 	status = "okay";
 	pinctrl-names = "default";
-	pinctrl-0 = <&panel_pins>, <&lcd_bias_pins>, <&i2c6_pins>,
-		    <&disp_pwm0_pins>;
+	pinctrl-0 = <&panel_pins>, <&panel_vdd18_pins>, <&lcd_bias_pins>,
+		    <&i2c6_pins>, <&disp_pwm0_pins>;
 	#address-cells = <1>;
 	#size-cells = <0>;
 
