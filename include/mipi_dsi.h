@@ -235,18 +235,70 @@ static inline int mipi_dsi_pixel_format_to_bpp(enum mipi_dsi_pixel_format fmt)
 	return -EINVAL;
 }
 
+struct mipi_dsi_dsc_range_params {
+	u8 range_min_qp;
+	u8 range_max_qp;
+	u8 range_bpg_offset;
+};
+
+/**
+ * struct mipi_dsi_dsc_config - VESA Display Stream Compression parameters
+ * @dsc_version_major: DSC major version
+ * @dsc_version_minor: DSC minor version
+ * @bits_per_component: uncompressed component depth
+ * @bits_per_pixel: uncompressed bytes per pixel, shifted left by 4
+ * @slice_chunk_size: bytes in one slice chunk
+ */
+struct mipi_dsi_dsc_config {
+	u8 dsc_version_major;
+	u8 dsc_version_minor;
+	u8 line_buf_depth;
+	u8 bits_per_component;
+	bool convert_rgb;
+	u8 slice_count;
+	u16 slice_width;
+	u16 slice_height;
+	u16 bits_per_pixel;
+	u8 rc_tgt_offset_high;
+	u8 rc_tgt_offset_low;
+	u8 rc_edge_factor;
+	u8 rc_quant_incr_limit0;
+	u8 rc_quant_incr_limit1;
+	u16 initial_xmit_delay;
+	u16 initial_dec_delay;
+	bool block_pred_enable;
+	u16 first_line_bpg_offset;
+	u16 initial_offset;
+	u16 rc_model_size;
+	u8 flatness_min_qp;
+	u8 flatness_max_qp;
+	u8 initial_scale_value;
+	u16 scale_decrement_interval;
+	u16 scale_increment_interval;
+	u16 nfl_bpg_offset;
+	u16 slice_bpg_offset;
+	u16 final_offset;
+	u16 slice_chunk_size;
+	u8 rc_buf_thresh[14];
+	struct mipi_dsi_dsc_range_params rc_range_params[15];
+};
+
 /**
  * struct mipi_dsi_panel_plat - DSI panel platform data
  * @device: DSI peripheral device
  * @lanes: number of active data lanes
  * @format: pixel format for video mode
  * @mode_flags: DSI operation mode related flags
+ * @hs_rate: maximum DSI high-speed data rate, or 0
+ * @dsc: VESA DSC configuration, or NULL
  */
 struct mipi_dsi_panel_plat {
 	struct mipi_dsi_device *device;
 	unsigned int lanes;
 	enum mipi_dsi_pixel_format format;
 	unsigned long mode_flags;
+	unsigned long hs_rate;
+	const struct mipi_dsi_dsc_config *dsc;
 };
 
 /**

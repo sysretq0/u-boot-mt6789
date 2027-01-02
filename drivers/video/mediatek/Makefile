@@ -17,7 +17,9 @@ obj-$(CONFIG_VIDEO_MEDIATEK_DSI) += mtk_disp_aal.o \
 				    mtk_disp_ccorr.o \
 				    mtk_disp_color.o \
 				    mtk_disp_dither.o \
+				    mtk_disp_dsc.o \
 				    mtk_disp_gamma.o \
+				    mtk_disp_postmask.o \
 				    mtk_dsi.o
 
 obj-$(CONFIG_VIDEO_MEDIATEK_DVO) += mtk_dvo.o
