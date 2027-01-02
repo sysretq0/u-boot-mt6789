@@ -907,21 +907,66 @@ static int mtk_clk_mux_disable(void __iomem *base,
 	return 0;
 }
 
+/*
+ * Unlike Linux's CCF, U-Boot's clk_enable() only calls the leaf clock's enable
+ * op, so gates behind a top-level mux stay silent unless their whole parent
+ * chain is enabled explicitly. Walk the logical parents (fixed dividers,
+ * muxes and gates) before enabling the leaf so consumer drivers get a live
+ * clock without having to name every intermediate gate in the device tree.
+ */
+static int mtk_clk_enable_parent(struct clk *clk, int parent, u16 flags)
+{
+	struct clk pclk;
+	int ret;
+
+	if (parent < 0 || (flags & CLK_PARENT_MASK) == CLK_PARENT_EXT)
+		return 0;
+
+	ret = mtk_clk_lookup_parent(clk, parent, flags, &pclk);
+	if (ret)
+		return ret;
+
+	return clk_enable(&pclk);
+}
+
 static int mtk_clk_enable(struct clk *clk)
 {
 	struct mtk_clk_priv *priv = dev_get_priv(clk->dev);
 	const struct mtk_clk_tree *tree = priv->tree;
+	const struct mtk_composite *mux;
+	const struct mtk_fixed_factor *fdiv;
+	const struct mtk_gate *gate;
+	u32 index;
+	int ret;
 
 	if (mtk_clk_id_is_pll(tree, clk->id))
 		return mtk_pll_enable(priv->base, &tree->plls[clk->id]);
 
-	if (mtk_clk_id_is_mux(tree, clk->id))
-		return mtk_clk_mux_enable(priv->base,
-					  &tree->muxes[clk->id - tree->muxes_offs]);
+	if (mtk_clk_id_is_mux(tree, clk->id)) {
+		mux = &tree->muxes[clk->id - tree->muxes_offs];
+		index = readl(priv->base + mux->mux_reg);
+		index = (index >> mux->mux_shift) & mux->mux_mask;
+		if (index < mux->num_parents) {
+			ret = mtk_clk_enable_parent(clk, mux->parent[index].id,
+						    mux->parent[index].flags);
+			if (ret)
+				return ret;
+		}
+		return mtk_clk_mux_enable(priv->base, mux);
+	}
 
-	if (mtk_clk_id_is_gate(tree, clk->id))
-		return mtk_gate_enable(priv->base,
-				       &tree->gates[clk->id - tree->gates_offs]);
+	if (mtk_clk_id_is_fdiv(tree, clk->id)) {
+		fdiv = &tree->fdivs[clk->id - tree->fdivs_offs];
+		return mtk_clk_enable_parent(clk, fdiv->parent, fdiv->flags);
+	}
+
+	if (mtk_clk_id_is_gate(tree, clk->id)) {
+		gate = &tree->gates[clk->id - tree->gates_offs];
+		ret = mtk_clk_enable_parent(clk, gate->parent, gate->flags);
+		if (ret)
+			return ret;
+		return mtk_gate_enable(priv->base, gate);
+	}
 
 	return 0;
 }
