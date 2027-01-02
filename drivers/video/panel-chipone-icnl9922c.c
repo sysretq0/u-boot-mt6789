@@ -433,12 +433,11 @@ static const struct icnl9922c_panel_cmd panel_init_cmds[] = {
 };
 
 struct icnl9922c_panel_priv {
+	struct udevice *vdd18;
 	struct udevice *vsp;
 	struct udevice *vsn;
 	struct udevice *backlight;
-	struct gpio_desc ldo18_gpio;
 	struct gpio_desc reset_gpio;
-	bool have_ldo18;
 	bool have_reset;
 	bool prepared;
 };
@@ -447,13 +446,6 @@ static int icnl9922c_panel_of_to_plat(struct udevice *dev)
 {
 	struct icnl9922c_panel_priv *priv = dev_get_priv(dev);
 	int ret;
-
-	ret = gpio_request_by_name(dev, "ldo18-gpios", 0,
-				   &priv->ldo18_gpio, GPIOD_IS_OUT);
-	if (!ret)
-		priv->have_ldo18 = true;
-	else if (ret != -ENOENT)
-		return ret;
 
 	ret = gpio_request_by_name(dev, "reset-gpios", 0,
 				   &priv->reset_gpio, GPIOD_IS_OUT);
@@ -485,13 +477,13 @@ static int icnl9922c_panel_probe(struct udevice *dev)
 	if (priv->have_reset)
 		dm_gpio_set_value(&priv->reset_gpio, 1);
 
-	/* The panel supplies must see LDO18 before the TPS65132 rails come up. */
-	if (priv->have_ldo18) {
-		dm_gpio_set_value(&priv->ldo18_gpio, 1);
-		udelay(1000);
-	}
-
 	if (CONFIG_IS_ENABLED(DM_REGULATOR)) {
+		ret = device_get_supply_regulator(dev, "vdd18-supply", &priv->vdd18);
+		if (ret && ret != -ENODEV && ret != -ENOENT)
+			return ret;
+		if (ret)
+			priv->vdd18 = NULL;
+
 		ret = device_get_supply_regulator(dev, "vsp-supply", &priv->vsp);
 		if (ret && ret != -ENODEV && ret != -ENOENT)
 			return ret;
@@ -520,23 +512,26 @@ static int icnl9922c_panel_power_on(struct udevice *dev)
 	struct icnl9922c_panel_priv *priv = dev_get_priv(dev);
 	int ret;
 
-	if (priv->have_ldo18)
-		dm_gpio_set_value(&priv->ldo18_gpio, 1);
-	udelay(1000);
+	if (priv->vdd18) {
+		ret = regulator_set_enable(priv->vdd18, true);
+		if (ret && ret != -EALREADY)
+			return ret;
+		mdelay(5);
+	}
 
 	if (priv->vsp) {
 		ret = regulator_set_enable(priv->vsp, true);
 		if (ret && ret != -EALREADY)
 			return ret;
 	}
-	mdelay(7);
+	mdelay(10);
 
 	if (priv->vsn) {
 		ret = regulator_set_enable(priv->vsn, true);
 		if (ret && ret != -EALREADY)
 			return ret;
 	}
-	mdelay(15);
+	mdelay(20);
 
 	if (priv->have_reset) {
 		dm_gpio_set_value(&priv->reset_gpio, 1);

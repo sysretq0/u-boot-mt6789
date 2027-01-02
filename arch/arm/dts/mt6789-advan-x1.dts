@@ -35,12 +35,24 @@
 		constant-charge-current-max-microamp = <3000000>;
 	};
 
+	panel_vdd18: regulator-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "panel-vdd18";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&pio 150 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <5000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&panel_vdd18_pins>;
+	};
+
 	backlight_lcd: backlight {
 		compatible = "pwm-backlight";
 		pwms = <&disp_pwm0 0 39385>;
-		brightness-levels = <0 1024 2048 4096 8192 16384 32768 65535>;
-		num-interpolated-steps = <16>;
-		default-brightness-level = <80>;
+		brightness-levels = <0 1023>;
+		num-interpolated-steps = <254>;
+		default-brightness-level = <200>;
 		status = "okay";
 	};
 
@@ -1085,7 +1097,10 @@
 		pins-rst {
 			pinmux = <PINMUX_GPIO85__FUNC_GPIO85>;
 		};
-		pins-ldo {
+	};
+
+	panel_vdd18_pins: panel-vdd18-default-pins {
+		pins-vdd18 {
 			pinmux = <PINMUX_GPIO150__FUNC_GPIO150>;
 		};
 	};
@@ -1263,7 +1278,7 @@
 		 * verified out-hi ACTIVE LOW while display is active).
 		 */
 		reset-gpios = <&pio 85 GPIO_ACTIVE_LOW>;
-		ldo18-gpios = <&pio 150 GPIO_ACTIVE_HIGH>;
+		vdd18-supply = <&panel_vdd18>;
 		vsp-supply = <&outp>;
 		vsn-supply = <&outn>;
 		backlight = <&backlight_lcd>;
