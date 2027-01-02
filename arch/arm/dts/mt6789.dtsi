@@ -39,6 +39,7 @@
 		gamma0 = &gamma0;
 		postmask0 = &postmask0;
 		dither0 = &dither0;
+		dsc0 = &dsc0;
 		dsi0 = &dsi0;
 		mutex0 = &disp_mutex;
 	};

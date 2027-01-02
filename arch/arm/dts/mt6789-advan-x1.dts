@@ -551,6 +551,7 @@
 };
 
 &i2c6 {
+	bootph-all;
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c6_pins>;
 	clock-frequency = <400000>;
@@ -563,13 +564,16 @@
 	};
 
 	lcd_bias: regulator@3e {
+		bootph-all;
 		compatible = "ti,tps65132";
 		reg = <0x3e>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&lcd_bias_pins>;
 
 		outp: outp {
+			bootph-all;
 			regulator-name = "lcd_bias_outp";
+			enable-active-high;
 			regulator-min-microvolt = <5800000>;
 			regulator-max-microvolt = <5800000>;
 			regulator-boot-on;
@@ -577,7 +581,9 @@
 		};
 
 		outn: outn {
+			bootph-all;
 			regulator-name = "lcd_bias_outn";
+			enable-active-high;
 			regulator-min-microvolt = <5800000>;
 			regulator-max-microvolt = <5800000>;
 			regulator-boot-on;
@@ -1236,11 +1242,16 @@
 };
 
 &dsi0 {
+	bootph-all;
 	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&panel_pins>, <&lcd_bias_pins>, <&i2c6_pins>,
+		    <&disp_pwm0_pins>;
 	#address-cells = <1>;
 	#size-cells = <0>;
 
 	display_panel: panel@0 {
+		bootph-all;
 		compatible = "chipone,icnl9922c";
 		reg = <0>;
 		pinctrl-names = "default";
