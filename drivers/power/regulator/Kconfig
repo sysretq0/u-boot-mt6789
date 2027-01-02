@@ -571,6 +571,14 @@ config DM_REGULATOR_MT6357
 	  This driver supports the control of different power rails of device
 	  through regulator interface.
 
+config DM_REGULATOR_TPS65132
+	bool "Enable TI TPS65132 split-rail bias regulator"
+	depends on DM_REGULATOR && DM_I2C
+	select DM_REGULATOR_COMMON
+	help
+	  Enable support for the TI TPS65132 dual output LCD bias regulator.
+	  The device has two regulator child nodes, one for each output.
+
 config DM_REGULATOR_MT6358
 	bool "Enable driver for MediaTek MT6358-family PMIC regulators"
 	depends on DM_REGULATOR && DM_PMIC_MTK_PWRAP
