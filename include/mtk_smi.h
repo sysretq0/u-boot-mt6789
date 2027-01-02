@@ -38,14 +38,14 @@ int mtk_smi_larb_enable(struct udevice *dev);
 int mtk_smi_larb_disable(struct udevice *dev);
 
 /**
- * mtk_smi_larb_port_set_pa() - switch a larb port to physical addressing
+ * mtk_smi_larb_port_set_pa() - switch larb ports to physical addressing
  * @dev: larb device
- * @port: M4U port index within the larb
+ * @port_mask: bitmask of M4U port indices within the larb
  *
- * Take the port out of the IOMMU, so that it issues physical addresses (PA).
- * Without an IOMMU driver the DMA masters address DRAM directly, so their
- * ports must be taken out of the translated address space.
+ * Take the ports out of the IOMMU, so that they issue physical addresses
+ * (PA).  Without an IOMMU driver the DMA masters address DRAM directly, so
+ * all the ports they use must be taken out of the translated address space.
  */
-void mtk_smi_larb_port_set_pa(struct udevice *dev, unsigned int port);
+void mtk_smi_larb_port_set_pa(struct udevice *dev, u32 port_mask);
 
 #endif /* _MTK_SMI_H */

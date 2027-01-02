@@ -193,7 +193,7 @@ int mtk_ovl_layer(struct udevice *dev, const struct video_uc_plat *plat,
 	 * address space now that the larb is ungated.  Keep the RDMA engine
 	 * disabled while the address and its thresholds are programmed.
 	 */
-	mtk_smi_larb_port_set_pa(ovl->comp.larb, ovl->comp.larb_port);
+	mtk_smi_larb_port_set_pa(ovl->comp.larb, ovl->comp.larb_port_mask);
 	mtk_disp_comp_write(dev, DISP_REG_OVL_RDMA0_CTRL, 0);
 
 	mtk_disp_comp_write(dev, DISP_REG_OVL_ADDR, plat->base);

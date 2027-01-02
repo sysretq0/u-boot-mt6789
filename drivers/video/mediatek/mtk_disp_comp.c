@@ -11,6 +11,7 @@
 #include <dm.h>
 #include <dm/device_compat.h>
 #include <dm/ofnode.h>
+#include <dm/read.h>
 #include <dt-bindings/memory/mtk-memory-port.h>
 #include <errno.h>
 #include <mtk_smi.h>
@@ -77,19 +78,31 @@ int mtk_disp_comp_get_larb(struct udevice *dev)
 {
 	struct mtk_disp_comp_priv *priv = dev_get_priv(dev);
 	struct ofnode_phandle_args args;
-	ofnode iommu, node;
-	u32 larb_id, id;
-	int i, ret;
+	ofnode iommu = ofnode_null(), node;
+	u32 larb_id = 0, id;
+	int count, i, ret;
 
-	ret = dev_read_phandle_with_args(dev, "iommus", "#iommu-cells", 0, 0,
-					 &args);
-	if (ret) {
-		dev_err(dev, "cannot parse iommus: %d\n", ret);
-		return ret;
+	count = dev_count_phandle_with_args(dev, "iommus", "#iommu-cells", 0);
+	if (count < 1)
+		return count ?: -ENODEV;
+
+	for (i = 0; i < count; i++) {
+		ret = dev_read_phandle_with_args(dev, "iommus", "#iommu-cells",
+						 0, i, &args);
+		if (ret) {
+			dev_err(dev, "cannot parse iommus: %d\n", ret);
+			return ret;
+		}
+
+		if (i == 0) {
+			iommu = args.node;
+			larb_id = MTK_M4U_TO_LARB(args.args[0]);
+		} else if (MTK_M4U_TO_LARB(args.args[0]) != larb_id) {
+			continue;
+		}
+
+		priv->larb_port_mask |= BIT(MTK_M4U_TO_PORT(args.args[0]));
 	}
-	iommu = args.node;
-	larb_id = MTK_M4U_TO_LARB(args.args[0]);
-	priv->larb_port = MTK_M4U_TO_PORT(args.args[0]);
 
 	for (i = 0; ; i++) {
 		node = ofnode_parse_phandle(iommu, "mediatek,larbs", i);

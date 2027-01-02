@@ -21,13 +21,13 @@ struct udevice;
  * @larb: optional SMI larb device (UCLASS_MEMORY), enabled and disabled
  *	  together with the component. Only the components sitting behind an
  *	  SMI larb, the overlays and the rdmas, have one.
- * @larb_port: M4U port index of the component within @larb
+ * @larb_port_mask: bitmask of M4U port indices of the component in @larb
  */
 struct mtk_disp_comp_priv {
 	void __iomem *base;
 	struct clk_bulk clk_bulk;
 	struct udevice *larb;
-	unsigned int larb_port;
+	u32 larb_port_mask;
 };
 
 /**
@@ -48,7 +48,7 @@ int mtk_disp_comp_probe(struct udevice *dev);
  * A DMA master component reaches DRAM through an SMI larb, which must be
  * ungated for its accesses. The component points at its IOMMU (M4U) port
  * through "iommus": MTK_M4U_TO_LARB() extracts the larb id from that port
- * and MTK_M4U_TO_PORT() the port index within it, kept in larb_port.
+ * and MTK_M4U_TO_PORT() the port index within it, kept in larb_port_mask.
  * Resolve the matching larb in the IOMMU's "mediatek,larbs" list by its
  * "mediatek,larb-id", so that mtk_disp_comp_enable() and
  * mtk_disp_comp_disable() then enable and disable it together with the

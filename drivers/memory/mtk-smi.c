@@ -377,11 +377,16 @@ int mtk_smi_larb_disable(struct udevice *dev)
 	return ret;
 }
 
-void mtk_smi_larb_port_set_pa(struct udevice *dev, unsigned int port)
+void mtk_smi_larb_port_set_pa(struct udevice *dev, u32 port_mask)
 {
 	struct mtk_smi_larb_priv *priv = dev_get_priv(dev);
+	unsigned int port;
 
-	clrbits_le32(priv->base + SMI_LARB_NONSEC_CON(port), MMU_EN);
+	for (port = 0; port < SMI_LARB_PORT_NR_MAX; port++) {
+		if (port_mask & BIT(port))
+			clrbits_le32(priv->base + SMI_LARB_NONSEC_CON(port),
+				     MMU_EN);
+	}
 }
 
 static int mtk_smi_larb_probe(struct udevice *dev)
