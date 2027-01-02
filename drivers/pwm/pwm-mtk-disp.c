@@ -173,6 +173,7 @@ static const struct mtk_disp_pwm_data mt8183_pwm_data = {
 };
 
 static const struct udevice_id mtk_disp_pwm_ids[] = {
+	{ .compatible = "mediatek,mt6789-disp-pwm", .data = (ulong)&mt8183_pwm_data },
 	{ .compatible = "mediatek,mt8183-disp-pwm", .data = (ulong)&mt8183_pwm_data },
 	{ }
 };
