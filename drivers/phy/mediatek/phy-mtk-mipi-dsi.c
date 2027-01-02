@@ -129,6 +129,9 @@ static const struct phy_ops mtk_mipi_tx_phy_ops = {
 };
 
 static const struct udevice_id mtk_mipi_tx_ids[] = {
+	{ .compatible = "mediatek,mt6789-mipi-tx",
+	  .data = (ulong)&mt6789_mipitx_data,
+	},
 	{ .compatible = "mediatek,mt8183-mipi-tx",
 	  .data = (ulong)&mt8183_mipitx_data,
 	},

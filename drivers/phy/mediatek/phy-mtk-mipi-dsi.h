@@ -40,6 +40,7 @@ struct mtk_mipi_tx {
 	const struct mtk_mipitx_data *driver_data;
 };
 
+extern const struct mtk_mipitx_data mt6789_mipitx_data;
 extern const struct mtk_mipitx_data mt8183_mipitx_data;
 
 #endif /* _PHY_MTK_MIPI_DSI_H */
