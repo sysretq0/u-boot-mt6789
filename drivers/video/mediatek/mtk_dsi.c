@@ -569,7 +569,7 @@ static void mtk_dsi_ps_control(struct mtk_dsi_priv *dsi,
 	}
 
 	if (dsc)
-		mtk_dsi_mask(dsi, DSI_PSCTRL, DSI_PS_WC | DSI_PS_SEL, ps_val);
+		mtk_dsi_mask(dsi, DSI_PSCTRL, ps_val, DSI_PS_WC | DSI_PS_SEL);
 	else
 		writel(ps_val, dsi->base + DSI_PSCTRL);
 }
