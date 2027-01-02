@@ -38,6 +38,8 @@ void mtk_gamma_start(struct udevice *dev)
 }
 
 static const struct udevice_id mtk_disp_gamma_ids[] = {
+	{ .compatible = "mediatek,mt6789-disp-gamma" },
+	{ .compatible = "mediatek,mt8195-disp-gamma" },
 	{ .compatible = "mediatek,mt8183-disp-gamma" },
 	{ }
 };

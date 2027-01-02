@@ -25,6 +25,7 @@
 #include <mipi_dsi.h>
 #include <panel.h>
 #include <phy-mipi-dphy.h>
+#include <power-domain.h>
 #include <regmap.h>
 #include <syscon.h>
 #include <video.h>
@@ -35,18 +36,20 @@
 #include "mtk_disp_color.h"
 #include "mtk_disp_comp.h"
 #include "mtk_disp_dither.h"
+#include "mtk_disp_dsc.h"
 #include "mtk_disp_gamma.h"
 #include "mtk_disp_mutex.h"
 #include "mtk_disp_ovl.h"
+#include "mtk_disp_postmask.h"
 #include "mtk_disp_rdma.h"
 
 DECLARE_GLOBAL_DATA_PTR;
 
 #define MTK_DSI_MAX_WIDTH  3840
-#define MTK_DSI_MAX_HEIGHT 2160
+#define MTK_DSI_MAX_HEIGHT 2460
 
 /* the longest of the DSI paths below */
-#define MTK_DSI_MAX_COMPS  7
+#define MTK_DSI_MAX_COMPS  9
 
 /* one microsecond apart, as many as the engine may need to take a RACK */
 #define MTK_DSI_RACK_RETRIES 1000
@@ -66,6 +69,7 @@ DECLARE_GLOBAL_DATA_PTR;
 #define DSI_RESET		      BIT(0)
 #define DSI_EN			      BIT(1)
 #define DPHY_RESET		      BIT(2)
+#define DSI_CM_WAIT_FIFO_FULL_EN      BIT(27)
 
 #define DSI_MODE_CTRL		0x14
 #define MODE_CON		      GENMASK(1, 0)
@@ -80,17 +84,19 @@ DECLARE_GLOBAL_DATA_PTR;
 #define HSTX_CKLP_EN		      BIT(16)
 
 #define DSI_PSCTRL		0x1c
-#define DSI_PS_WC		      GENMASK(13, 0)
-#define DSI_PS_SEL		      GENMASK(17, 16)
+#define DSI_PS_WC		      GENMASK(14, 0)
+#define DSI_PS_SEL		      GENMASK(19, 16)
 #define PACKED_PS_16BIT_RGB565	      0
 #define PACKED_PS_18BIT_RGB666	      1
 #define LOOSELY_PS_24BIT_RGB666	      2
 #define PACKED_PS_24BIT_RGB888	      3
+#define PACKED_PS_DSC		      5
 
 #define DSI_VSA_NL		0x20
 #define DSI_VBP_NL		0x24
 #define DSI_VFP_NL		0x28
 #define DSI_VACT_NL		0x2C
+#define VACT_NL			      GENMASK(14, 0)
 #define DSI_SIZE_CON		0x38
 #define DSI_SIZE_CON_WIDTH	      GENMASK(15, 0)
 #define DSI_SIZE_CON_HEIGHT	      GENMASK(31, 16)
@@ -103,6 +109,7 @@ DECLARE_GLOBAL_DATA_PTR;
 #define CMDQ_SIZE_SEL		      BIT(15)
 
 #define DSI_HSTX_CKL_WC		0x64
+#define HSTX_CKL_WC_DSC		      BIT(16)
 
 #define DSI_RX_DATA0		0x74
 
@@ -150,6 +157,8 @@ DECLARE_GLOBAL_DATA_PTR;
  */
 #define DSI_SHADOW_DEBUG	0x190
 #define DSI_SHADOW_DEBUG_MT8188	0xc00
+#define DSI_DEBUG_SEL		0x170
+#define MM_RST_SEL		      BIT(9)
 #define FORCE_COMMIT		       BIT(0)
 #define BYPASS_SHADOW		       BIT(1)
 
@@ -215,6 +224,11 @@ struct mtk_dsi_comp {
 	const char *alias;
 	void (*config)(struct udevice *dev, const struct display_timing *timing);
 	void (*start)(struct udevice *dev);
+	void (*config_dsc)(struct udevice *dev,
+			   const struct display_timing *timing,
+			   const struct mipi_dsi_dsc_config *dsc);
+	int (*layer)(struct udevice *dev, const struct video_uc_plat *plat,
+		     const struct display_timing *timing);
 };
 
 /**
@@ -227,6 +241,10 @@ struct mtk_dsi_comp {
  * @shadow_dbg_off: offset of the shadow control, zero on the SoCs without it
  * @vm_cmdq_off: offset of the video mode command register
  * @host_cmdq_off: offset of the host command queue
+ * @skip_power_off: leave the pipeline running when U-Boot hands off
+ * @force_cmd_mode: put the engine in command mode after an engine reset
+ * @wait_fifo: wait for the LP FIFO to be full before sending commands
+ * @mm_rst_sel: select the mmsys reset for the engine
  */
 struct mtk_dsi_data {
 	const struct mtk_dsi_comp *path;
@@ -236,6 +254,10 @@ struct mtk_dsi_data {
 	u32 shadow_dbg_off;
 	u32 vm_cmdq_off;
 	u32 host_cmdq_off;
+	bool skip_power_off;
+	bool force_cmd_mode;
+	bool wait_fifo;
+	bool mm_rst_sel;
 };
 
 /* the paths are the main ones of the Linux mtk_drm_drv driver data */
@@ -283,6 +305,32 @@ static const struct mtk_dsi_data mt8189_dsi_data = {
 	.host_cmdq_off = 0xd00,
 };
 
+static const struct mtk_dsi_comp mt6789_dsi_path[] = {
+	{ "ovl0",	mtk_ovl_config,		mtk_ovl_start },
+	{ "rdma0",	mtk_rdma_config,	mtk_rdma_start,	NULL,	mtk_rdma_layer },
+	{ "color0",	mtk_color_config,	mtk_color_start },
+	{ "ccorr0",	mtk_ccorr_config,	mtk_ccorr_start },
+	{ "aal0",	mtk_aal_config,		mtk_aal_start },
+	{ "gamma0",	mtk_gamma_config,	mtk_gamma_start },
+	{ "postmask0",	mtk_postmask_config,	mtk_postmask_start },
+	{ "dither0",	mtk_dither_config,	mtk_dither_start },
+	{ "dsc0",	NULL,			mtk_dsc_start,	mtk_dsc_config },
+};
+
+static const struct mtk_dsi_data mt6789_dsi_data = {
+	.path = mt6789_dsi_path,
+	.path_len = ARRAY_SIZE(mt6789_dsi_path),
+	.ddp_connect = mt6789_ddp_ovl_to_dsi,
+	.cmdq_long_packet_ctl = true,
+	.shadow_dbg_off = DSI_SHADOW_DEBUG,
+	.vm_cmdq_off = 0x200,
+	.host_cmdq_off = 0xd00,
+	.skip_power_off = true,
+	.force_cmd_mode = true,
+	.wait_fifo = true,
+	.mm_rst_sel = true,
+};
+
 static inline struct mtk_dsi_priv *host_to_dsi(struct mipi_dsi_host *host)
 {
 	return container_of(host, struct mtk_dsi_priv, dsi_host);
@@ -304,6 +352,13 @@ static void mtk_dsi_shadow_debug(struct mtk_dsi_priv *dsi)
 
 static void mtk_dsi_enable(struct mtk_dsi_priv *dsi)
 {
+	if (dsi->data->wait_fifo)
+		mtk_dsi_mask(dsi, DSI_CON_CTRL, DSI_CM_WAIT_FIFO_FULL_EN,
+			     DSI_CM_WAIT_FIFO_FULL_EN);
+
+	if (dsi->data->mm_rst_sel)
+		mtk_dsi_mask(dsi, DSI_DEBUG_SEL, MM_RST_SEL, MM_RST_SEL);
+
 	mtk_dsi_mask(dsi, DSI_CON_CTRL, DSI_EN, DSI_EN);
 }
 
@@ -455,42 +510,83 @@ static void mtk_dsi_lane_ready(struct mtk_dsi_priv *dsi)
 	udelay(3000);
 }
 
+static u32 mtk_dsi_link_pixel_clock(const struct mipi_dsi_panel_plat *plat,
+				    const struct display_timing *timing)
+{
+	u32 original = timing->pixelclock.typ;
+	u32 bpp, disp_bpp, hactive, htotal, new_htotal, hdisplay;
+
+	if (!plat->dsc)
+		return original;
+
+	bpp = plat->dsc->bits_per_pixel >> 4;
+	disp_bpp = plat->dsc->bits_per_component * 3;
+	if (!bpp || !disp_bpp)
+		return original;
+
+	hactive = timing->hactive.typ;
+	htotal = hactive + timing->hfront_porch.typ + timing->hsync_len.typ +
+		 timing->hback_porch.typ;
+	hdisplay = DIV_ROUND_UP(hactive * bpp, disp_bpp);
+	new_htotal = htotal - hactive + hdisplay;
+
+	return DIV_ROUND_UP_ULL((u64)original * new_htotal, htotal);
+}
+
 static void mtk_dsi_ps_control(struct mtk_dsi_priv *dsi,
-			       const struct display_timing *timing)
+			       const struct display_timing *timing,
+			       bool config_vact)
 {
 	struct mipi_dsi_panel_plat *plat = dev_get_plat(dsi->panel);
-	u32 bpp, ps_sel, ps_wc;
+	const struct mipi_dsi_dsc_config *dsc = plat->dsc;
+	u32 bpp, ps_sel = 0, ps_wc, ps_val;
 
-	switch (plat->format) {
-	case MIPI_DSI_FMT_RGB666:
-		ps_sel = LOOSELY_PS_24BIT_RGB666;
-		bpp = 3;
-		break;
-	case MIPI_DSI_FMT_RGB666_PACKED:
-		ps_sel = PACKED_PS_18BIT_RGB666;
-		bpp = 3;
-		break;
-	case MIPI_DSI_FMT_RGB565:
-		ps_sel = PACKED_PS_16BIT_RGB565;
-		bpp = 2;
-		break;
-	case MIPI_DSI_FMT_RGB888:
-	default:
-		ps_sel = PACKED_PS_24BIT_RGB888;
-		bpp = 3;
-		break;
+	if (dsc) {
+		u32 slice_count = dsc->slice_count ? dsc->slice_count : 1;
+
+		ps_wc = FIELD_PREP(DSI_PS_WC, dsc->slice_chunk_size * slice_count);
+		ps_val = ps_wc | FIELD_PREP(DSI_PS_SEL, PACKED_PS_DSC);
+	} else {
+		switch (plat->format) {
+		case MIPI_DSI_FMT_RGB666:
+			ps_sel = LOOSELY_PS_24BIT_RGB666;
+			bpp = 3;
+			break;
+		case MIPI_DSI_FMT_RGB666_PACKED:
+			ps_sel = PACKED_PS_18BIT_RGB666;
+			bpp = 3;
+			break;
+		case MIPI_DSI_FMT_RGB565:
+			ps_sel = PACKED_PS_16BIT_RGB565;
+			bpp = 2;
+			break;
+		case MIPI_DSI_FMT_RGB888:
+		default:
+			ps_sel = PACKED_PS_24BIT_RGB888;
+			bpp = 3;
+			break;
+		}
+
+		ps_wc = FIELD_PREP(DSI_PS_WC, timing->hactive.typ * bpp);
+		ps_val = ps_wc | FIELD_PREP(DSI_PS_SEL, ps_sel);
 	}
 
-	ps_wc = FIELD_PREP(DSI_PS_WC, timing->hactive.typ * bpp);
+	if (config_vact) {
+		writel(FIELD_PREP(VACT_NL, timing->vactive.typ),
+		       dsi->base + DSI_VACT_NL);
+		/*
+		 * The clock lane needs the same word count as the pixel stream,
+		 * or it never sustains HS for the whole data burst and no video
+		 * frame ever completes. DSC replaces it with the DSC marker.
+		 */
+		writel(dsc ? HSTX_CKL_WC_DSC : ps_wc,
+		       dsi->base + DSI_HSTX_CKL_WC);
+	}
 
-	/*
-	 * The clock lane needs the same word count as the pixel stream, or it
-	 * never sustains HS for the whole data burst and no video frame ever
-	 * completes.
-	 */
-	writel(ps_wc, dsi->base + DSI_HSTX_CKL_WC);
-
-	writel(FIELD_PREP(DSI_PS_SEL, ps_sel) | ps_wc, dsi->base + DSI_PSCTRL);
+	if (dsc)
+		mtk_dsi_mask(dsi, DSI_PSCTRL, DSI_PS_WC | DSI_PS_SEL, ps_val);
+	else
+		writel(ps_val, dsi->base + DSI_PSCTRL);
 }
 
 static void mtk_dsi_config_vdo_timing(struct mtk_dsi_priv *dsi,
@@ -498,7 +594,8 @@ static void mtk_dsi_config_vdo_timing(struct mtk_dsi_priv *dsi,
 {
 	struct mipi_dsi_panel_plat *plat = dev_get_plat(dsi->panel);
 	const struct mtk_dsi_phy_timing *phy = &dsi->phy_timing;
-	u32 hsa, hbp, hfp, bpp;
+	const struct mipi_dsi_dsc_config *dsc = plat->dsc;
+	u32 hsa, hbp, hfp, bpp, width = timing->hactive.typ;
 	u32 delta, front_back, data_phy_cycles, data_phy_cycles_byte;
 
 	bpp = (plat->format == MIPI_DSI_FMT_RGB565) ? 2 : 3;
@@ -508,51 +605,79 @@ static void mtk_dsi_config_vdo_timing(struct mtk_dsi_priv *dsi,
 	writel(timing->vfront_porch.typ, dsi->base + DSI_VFP_NL);
 	writel(timing->vactive.typ, dsi->base + DSI_VACT_NL);
 
-	writel(FIELD_PREP(DSI_SIZE_CON_WIDTH, timing->hactive.typ) |
+	if (dsc) {
+		u32 slice_count = dsc->slice_count ? dsc->slice_count : 1;
+		u32 chunk_bytes = dsc->slice_chunk_size * slice_count;
+
+		/* DSI width is the compressed line width in pixels. */
+		width = DIV_ROUND_UP(chunk_bytes, 3);
+	}
+
+	writel(FIELD_PREP(DSI_SIZE_CON_WIDTH, width) |
 	       FIELD_PREP(DSI_SIZE_CON_HEIGHT, timing->vactive.typ),
 	       dsi->base + DSI_SIZE_CON);
 
-	hsa = (timing->hsync_len.typ * bpp - 10);
-
-	if (plat->mode_flags & MIPI_DSI_MODE_VIDEO_SYNC_PULSE)
-		hbp = timing->hback_porch.typ * bpp - 10;
-	else
-		hbp = (timing->hback_porch.typ + timing->hsync_len.typ) * bpp - 10;
-
-	/*
-	 * Number of D-PHY HS byte-clock cycles the panel needs to switch the
-	 * data lanes from LP to HS and back. It must be subtracted out of the
-	 * HFP/HBP word counts or the horizontal blanking period ends up far
-	 * too long.
-	 */
-	data_phy_cycles = phy->lpx + phy->da_hs_prepare + phy->da_hs_zero +
-			  phy->da_hs_exit + 3;
-
-	/* burst/sync-pulse base overhead, plus 2 when the EOT packet is sent */
-	delta = (plat->mode_flags & MIPI_DSI_MODE_VIDEO_BURST) ? 18 : 12;
-	delta += (plat->mode_flags & MIPI_DSI_MODE_EOT_PACKET) ? 0 : 2;
-
-	/*
-	 * The d-phy allowance is shared between the two porches in proportion
-	 * to their word counts, so scale by the byte values rather than by the
-	 * pixel counts they were derived from.
-	 */
-	hfp = timing->hfront_porch.typ * bpp;
-	front_back = hfp + hbp;
-	data_phy_cycles_byte = data_phy_cycles * plat->lanes + delta;
-
-	if (front_back > data_phy_cycles_byte) {
-		hfp -= data_phy_cycles_byte * hfp / front_back;
-		hbp -= data_phy_cycles_byte * hbp / front_back;
+	if (dsc) {
+		/*
+		 * With DSC the blanking intervals carry uncompressed packets,
+		 * so their word counts derive from the pixel counts at the
+		 * uncompressed bytes-per-pixel, aligned to the 4-byte packet
+		 * granularity and reduced by the packet overheads.
+		 */
+		if (plat->mode_flags & MIPI_DSI_MODE_VIDEO_SYNC_PULSE) {
+			hsa = ALIGN(timing->hsync_len.typ * bpp - 10, 4);
+			hbp = ALIGN(timing->hback_porch.typ * bpp - 10, 4);
+		} else {
+			hsa = ALIGN(timing->hsync_len.typ * bpp - 4, 4);
+			hbp = ALIGN((timing->hback_porch.typ +
+				     timing->hsync_len.typ) * bpp - 10, 4);
+		}
+		hfp = ALIGN(timing->hfront_porch.typ * bpp - 12, 4);
 	} else {
-		dev_warn(dsi->dev, "HFP + HBP less than d-phy, FPS will under 60Hz\n");
+		hsa = (timing->hsync_len.typ * bpp - 10);
+
+		if (plat->mode_flags & MIPI_DSI_MODE_VIDEO_SYNC_PULSE)
+			hbp = timing->hback_porch.typ * bpp - 10;
+		else
+			hbp = (timing->hback_porch.typ +
+			       timing->hsync_len.typ) * bpp - 10;
+
+		/*
+		 * Number of D-PHY HS byte-clock cycles the panel needs to switch
+		 * the data lanes from LP to HS and back. It must be subtracted
+		 * out of the HFP/HBP word counts or the horizontal blanking
+		 * period ends up far too long.
+		 */
+		data_phy_cycles = phy->lpx + phy->da_hs_prepare +
+				  phy->da_hs_zero + phy->da_hs_exit + 3;
+
+		/* burst/sync-pulse base overhead, plus 2 when EOT is sent */
+		delta = (plat->mode_flags & MIPI_DSI_MODE_VIDEO_BURST) ? 18 : 12;
+		delta += (plat->mode_flags & MIPI_DSI_MODE_EOT_PACKET) ? 0 : 2;
+
+		/*
+		 * The d-phy allowance is shared between the two porches in
+		 * proportion to their word counts, so scale by the byte values
+		 * rather than by the pixel counts they were derived from.
+		 */
+		hfp = timing->hfront_porch.typ * bpp;
+		front_back = hfp + hbp;
+		data_phy_cycles_byte = data_phy_cycles * plat->lanes + delta;
+
+		if (front_back > data_phy_cycles_byte) {
+			hfp -= data_phy_cycles_byte * hfp / front_back;
+			hbp -= data_phy_cycles_byte * hbp / front_back;
+		} else {
+			dev_warn(dsi->dev,
+				 "HFP + HBP less than d-phy, FPS will under 60Hz\n");
+		}
 	}
 
 	writel(hsa, dsi->base + DSI_HSA_WC);
 	writel(hbp, dsi->base + DSI_HBP_WC);
 	writel(hfp, dsi->base + DSI_HFP_WC);
 
-	mtk_dsi_ps_control(dsi, timing);
+	mtk_dsi_ps_control(dsi, timing, false);
 }
 
 static void mtk_dsi_set_display_mode(struct mtk_dsi_priv *dsi,
@@ -610,6 +735,7 @@ static int mtk_dsi_power_on(struct mtk_dsi_priv *dsi,
 {
 	struct mipi_dsi_panel_plat *plat = dev_get_plat(dsi->panel);
 	struct phy_configure_opts_mipi_dphy opts = { };
+	u32 link_pixelclock;
 	int ret, bit_per_pixel;
 	unsigned int i;
 
@@ -619,8 +745,15 @@ static int mtk_dsi_power_on(struct mtk_dsi_priv *dsi,
 		return bit_per_pixel;
 	}
 
-	dsi->data_rate = DIV_ROUND_UP_ULL((u64)timing->pixelclock.typ *
-					  bit_per_pixel, plat->lanes);
+	link_pixelclock = mtk_dsi_link_pixel_clock(plat, timing);
+	dsi->data_rate = DIV_ROUND_UP_ULL((u64)link_pixelclock * bit_per_pixel,
+					  plat->lanes);
+	if (plat->hs_rate && dsi->data_rate > plat->hs_rate) {
+		dev_warn(dsi->dev,
+			 "data rate %llu Hz exceeds PHY limit %lu Hz\n",
+			dsi->data_rate, plat->hs_rate);
+		dsi->data_rate = plat->hs_rate;
+	}
 
 	opts.hs_clk_rate = dsi->data_rate;
 	opts.lanes = plat->lanes;
@@ -672,7 +805,12 @@ static int mtk_dsi_power_on(struct mtk_dsi_priv *dsi,
 
 	mtk_dsi_reset_engine(dsi);
 
+	if (dsi->data->force_cmd_mode)
+		writel(CMD_MODE, dsi->base + DSI_MODE_CTRL);
+
 	mtk_dsi_phy_timconfig(dsi);
+
+	mtk_dsi_ps_control(dsi, timing, true);
 
 	mtk_dsi_set_vm_cmd(dsi);
 
@@ -781,6 +919,7 @@ static void mtk_dsi_switch_to_cmd_mode(struct mtk_dsi_priv *dsi)
 	if (!(readl(dsi->base + DSI_MODE_CTRL) & MODE_CON))
 		return;
 
+	writel(~(u32)VM_DONE_INT_FLAG, dsi->base + DSI_INTSTA);
 	writel(CMD_MODE, dsi->base + DSI_MODE_CTRL);
 
 	/* the engine leaves the video mode at the end of the current frame */
@@ -794,7 +933,8 @@ static void mtk_dsi_power_off(struct mtk_dsi_priv *dsi)
 
 	/* undo mtk_dsi_power_on() and the lane setup, in the order Linux does */
 	mtk_dsi_stop(dsi);
-	mtk_dsi_switch_to_cmd_mode(dsi);
+	if (readl(dsi->base + DSI_MODE_CTRL) & MODE_CON)
+		mtk_dsi_switch_to_cmd_mode(dsi);
 	mtk_dsi_reset_engine(dsi);
 	mtk_dsi_lane0_ulp_mode_enter(dsi);
 	mtk_dsi_clk_ulp_mode_enter(dsi);
@@ -890,6 +1030,7 @@ static int mtk_dsi_host_send_cmd(struct mtk_dsi_priv *dsi,
 
 	/* drop any flag left over, so that only this command completes it */
 	mtk_dsi_mask(dsi, DSI_INTSTA, 0, flag);
+	writel(~(u32)flag, dsi->base + DSI_INTSTA);
 	mtk_dsi_cmdq(dsi, msg);
 	mtk_dsi_start(dsi);
 
@@ -1011,6 +1152,12 @@ static int mtk_dsi_probe(struct udevice *dev)
 	if (!dsi->base)
 		return -EINVAL;
 
+	ret = dev_power_domain_on(dev);
+	if (ret) {
+		dev_err(dev, "failed to enable display power domain: %d\n", ret);
+		return ret;
+	}
+
 	dsi->engine_clk = devm_clk_get(dev, "engine");
 	if (IS_ERR(dsi->engine_clk))
 		return PTR_ERR(dsi->engine_clk);
@@ -1109,7 +1256,12 @@ static int mtk_dsi_probe(struct udevice *dev)
 	dsi->data->ddp_connect(dsi->mmsys_base);
 
 	for (i = 0; i < dsi->data->path_len; i++) {
-		dsi->data->path[i].config(dsi->comps[i], &timing);
+		if (dsi->data->path[i].config)
+			dsi->data->path[i].config(dsi->comps[i], &timing);
+		if (dsi->data->path[i].config_dsc)
+			dsi->data->path[i].config_dsc(dsi->comps[i], &timing,
+						      ((struct mipi_dsi_panel_plat *)
+						       dev_get_plat(dsi->panel))->dsc);
 		dsi->data->path[i].start(dsi->comps[i]);
 	}
 
@@ -1121,6 +1273,14 @@ static int mtk_dsi_probe(struct udevice *dev)
 	ret = mtk_ovl_layer(dsi->comps[0], plat, &timing);
 	if (ret)
 		goto err_power_off;
+
+	for (i = 0; i < dsi->data->path_len; i++) {
+		if (!dsi->data->path[i].layer)
+			continue;
+		ret = dsi->data->path[i].layer(dsi->comps[i], plat, &timing);
+		if (ret)
+			goto err_power_off;
+	}
 
 	video_set_flush_dcache(dev, true);
 
@@ -1158,6 +1318,10 @@ static int mtk_dsi_remove(struct udevice *dev)
 	if (!dsi->dev)
 		return 0;
 
+	/* The MT6789 display must stay running across the handoff. */
+	if (dsi->data->skip_power_off)
+		return 0;
+
 	mtk_dsi_power_off(dsi);
 
 	return 0;
@@ -1173,6 +1337,10 @@ static int mtk_dsi_bind(struct udevice *dev)
 }
 
 static const struct udevice_id mtk_dsi_ids[] = {
+	{
+		.compatible = "mediatek,mt6789-dsi",
+		.data = (ulong)&mt6789_dsi_data,
+	},
 	{
 		.compatible = "mediatek,mt8189-dsi",
 		.data = (ulong)&mt8189_dsi_data,

@@ -15,18 +15,27 @@
 #include <linux/bitfield.h>
 #include <linux/bitops.h>
 #include <linux/sizes.h>
+#include <video.h>
 
 #include "mtk_disp_comp.h"
 #include "mtk_disp_rdma.h"
 
 #define DISP_REG_RDMA_GLOBAL_CON	0x010
 #define RDMA_ENGINE_EN				BIT(0)
+#define RDMA_MODE_MEMORY			BIT(1)
 
 #define DISP_REG_RDMA_SIZE_CON_0	0x014
 #define RDMA_SIZE_CON_0_WIDTH			GENMASK(11, 0)
 
 #define DISP_REG_RDMA_SIZE_CON_1	0x018
 #define RDMA_SIZE_CON_1_HEIGHT			GENMASK(19, 0)
+
+#define DISP_REG_RDMA_MEM_CON			0x024
+#define RDMA_MEM_MODE_INPUT_FORMAT_RGBA8888	0x20
+#define DISP_REG_RDMA_MEM_SRC_PITCH		0x02c
+#define DISP_REG_RDMA_MEM_GMC_SETTING_0		0x030
+#define RDMA_MEM_GMC				0x40402020
+#define DISP_REG_RDMA_MEM_START_ADDR		0x0f00
 
 #define DISP_REG_RDMA_FIFO_CON		0x040
 #define RDMA_FIFO_UNDERFLOW_EN			BIT(31)
@@ -42,6 +51,7 @@
  */
 struct mtk_disp_rdma_data {
 	u32 fifo_size;
+	bool memory_mode;
 };
 
 /**
@@ -53,6 +63,7 @@ struct mtk_disp_rdma_data {
 struct mtk_disp_rdma_priv {
 	struct mtk_disp_comp_priv comp;
 	u32 fifo_size;
+	bool memory_mode;
 };
 
 void mtk_rdma_config(struct udevice *dev, const struct display_timing *timing)
@@ -84,6 +95,26 @@ void mtk_rdma_start(struct udevice *dev)
 {
 	mtk_disp_comp_update(dev, DISP_REG_RDMA_GLOBAL_CON, RDMA_ENGINE_EN,
 			     RDMA_ENGINE_EN);
+}
+
+int mtk_rdma_layer(struct udevice *dev, const struct video_uc_plat *plat,
+		   const struct display_timing *timing)
+{
+	u32 pitch = timing->hactive.typ * VNBYTES(VIDEO_BPP32);
+
+	if (upper_32_bits(plat->base))
+		return -ERANGE;
+
+	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_CON,
+			    RDMA_MEM_MODE_INPUT_FORMAT_RGBA8888);
+	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_SRC_PITCH, pitch);
+	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_GMC_SETTING_0, RDMA_MEM_GMC);
+	mtk_disp_comp_write(dev, DISP_REG_RDMA_MEM_START_ADDR, plat->base);
+	mtk_disp_comp_update(dev, DISP_REG_RDMA_GLOBAL_CON,
+			     RDMA_MODE_MEMORY | RDMA_ENGINE_EN,
+			     RDMA_MODE_MEMORY | RDMA_ENGINE_EN);
+
+	return 0;
 }
 
 static int mtk_disp_rdma_probe(struct udevice *dev)
@@ -122,8 +153,15 @@ static int mtk_disp_rdma_probe(struct udevice *dev)
 	if (ret)
 		rdma->fifo_size = data->fifo_size;
 
+	rdma->memory_mode = data->memory_mode;
+
 	return 0;
 }
+
+static const struct mtk_disp_rdma_data mt6789_rdma_driver_data = {
+	.fifo_size = 48992,
+	.memory_mode = true,
+};
 
 static const struct mtk_disp_rdma_data mt8183_rdma_driver_data = {
 	.fifo_size = 5 * SZ_1K,
@@ -134,6 +172,10 @@ static const struct mtk_disp_rdma_data mt8195_rdma_driver_data = {
 };
 
 static const struct udevice_id mtk_disp_rdma_ids[] = {
+	{
+		.compatible = "mediatek,mt6789-disp-rdma",
+		.data = (ulong)&mt6789_rdma_driver_data,
+	},
 	{
 		.compatible = "mediatek,mt8183-disp-rdma",
 		.data = (ulong)&mt8183_rdma_driver_data,

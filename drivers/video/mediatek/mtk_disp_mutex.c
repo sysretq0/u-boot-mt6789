@@ -57,6 +57,21 @@
  */
 #define MUTEX_DISP_ID		0
 
+#define MT6789_MUTEX_SOF_DSI0		1
+#define MT6789_MUTEX_EOF_DSI0		(MT6789_MUTEX_SOF_DSI0 << 6)
+#define MT6789_MUTEX_MOD_DISP_OVL0	0
+#define MT6789_MUTEX_MOD_DISP_OVL0_2L	1
+#define MT6789_MUTEX_MOD_DISP_RDMA0	2
+#define MT6789_MUTEX_MOD_DISP_COLOR0	4
+#define MT6789_MUTEX_MOD_DISP_CCORR0	5
+#define MT6789_MUTEX_MOD_DISP_AAL0	7
+#define MT6789_MUTEX_MOD_DISP_GAMMA0	8
+#define MT6789_MUTEX_MOD_DISP_POSTMASK0	9
+#define MT6789_MUTEX_MOD_DISP_DITHER0	10
+#define MT6789_MUTEX_MOD_DISP_DSC0	13
+#define MT6789_MUTEX_MOD_DISP_DSI0	14
+#define MT6789_MUTEX_MOD_DISP_PWM0	16
+
 /* the MT8365 shifts the end-of-frame selector by 6 instead of 7 */
 #define MT8365_MUTEX_SOF_DSI0		1
 #define MT8365_MUTEX_EOF_DSI0		(MT8365_MUTEX_SOF_DSI0 << 6)
@@ -134,6 +149,22 @@ void mt8188_mutex_config_hdmi(struct udevice *dev)
 			    MUTEX_MOD_BIT(MT8188_MUTEX_MOD_DISP1_DPI1));
 	mtk_disp_comp_write(dev, DISP_MUTEX_EN(MUTEX_HDMI_ID), MUTEX_EN);
 }
+
+static const struct mtk_disp_mutex_data mt6789_mutex_data = {
+	.dsi_mod = MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_OVL0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_OVL0_2L) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_RDMA0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_COLOR0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_CCORR0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_AAL0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_GAMMA0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_POSTMASK0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_DITHER0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_DSC0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_DSI0) |
+		   MUTEX_MOD_BIT(MT6789_MUTEX_MOD_DISP_PWM0),
+	.dsi_sof = MT6789_MUTEX_EOF_DSI0 | MT6789_MUTEX_SOF_DSI0,
+};
 
 static const struct mtk_disp_mutex_data mt8365_mutex_data = {
 	.dsi_mod = MUTEX_MOD_BIT(MT8365_MUTEX_MOD_DISP_OVL0) |
@@ -217,6 +248,10 @@ static int mtk_disp_mutex_probe(struct udevice *dev)
 }
 
 static const struct udevice_id mtk_disp_mutex_ids[] = {
+	{
+		.compatible = "mediatek,mt6789-disp-mutex",
+		.data = (ulong)&mt6789_mutex_data,
+	},
 	{
 		.compatible = "mediatek,mt8188-disp-mutex",
 	},

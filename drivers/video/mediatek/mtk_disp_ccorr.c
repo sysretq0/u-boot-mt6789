@@ -42,6 +42,8 @@ void mtk_ccorr_start(struct udevice *dev)
 }
 
 static const struct udevice_id mtk_disp_ccorr_ids[] = {
+	{ .compatible = "mediatek,mt6789-disp-ccorr" },
+	{ .compatible = "mediatek,mt8192-disp-ccorr" },
 	{ .compatible = "mediatek,mt8183-disp-ccorr" },
 	{ }
 };

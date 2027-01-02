@@ -37,6 +37,7 @@ void mtk_color_start(struct udevice *dev)
 }
 
 static const struct udevice_id mtk_disp_color_ids[] = {
+	{ .compatible = "mediatek,mt6789-disp-color" },
 	{ .compatible = "mediatek,mt8173-disp-color" },
 	{ }
 };

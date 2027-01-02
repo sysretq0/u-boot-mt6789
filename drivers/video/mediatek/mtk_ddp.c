@@ -68,6 +68,18 @@
 #define MT8366_MOUT_COMP_OUT_CROSSBAR4_TO_DISP_DSI0		BIT(0)
 #define MT8366_MOUT_COMP_OUT_CROSSBAR4_TO_DISP_DVO0		BIT(1)
 
+/* MT6789 mmsys routing registers and values */
+#define MT6789_DISP_OVL_CON		0xf04
+#define MT6789_DISP_RDMA0_RSZ0_SOUT_SEL	0xf0c
+#define MT6789_DISP_OVL0_MOUT_EN	0xf18
+#define MT6789_DISP_RDMA0_SEL_IN	0xf28
+#define MT6789_DISP_DITHER0_MOUT_EN	0xf20
+#define MT6789_DISP_DSC_WRAP0_MOUT_EN	0xf38
+#define MT6789_DISP_DSI0_SEL_IN		0xf30
+#define MT6789_MMSYS_MISC		0x0f0
+#define MT6789_MMSYS_SODI_REQ_MASK	0x0f4
+#define MT6789_MMSYS_EMI_REQ_CTL	0x0f8
+
 static void mtk_ddp_mask(void __iomem *base, u32 offset, u32 val, u32 mask)
 {
 	u32 tmp = readl(base + offset) & ~mask;
@@ -135,4 +147,31 @@ void mt8366_ddp_ovl_to_dvo(void __iomem *mmsys_base)
 {
 	mt8366_ddp_ovl_to_crossbar4(mmsys_base,
 				    MT8366_MOUT_COMP_OUT_CROSSBAR4_TO_DISP_DVO0);
+}
+
+void mt6789_ddp_ovl_to_dsi(void __iomem *mmsys_base)
+{
+	/* OVL0 -> RDMA0 */
+	mtk_ddp_mask(mmsys_base, MT6789_DISP_OVL_CON, BIT(0), GENMASK(1, 0));
+	mtk_ddp_mask(mmsys_base, MT6789_DISP_OVL0_MOUT_EN, BIT(0), GENMASK(2, 0));
+	mtk_ddp_mask(mmsys_base, MT6789_DISP_RDMA0_SEL_IN, 0, GENMASK(1, 0));
+
+	/* RDMA0 -> COLOR0 */
+	mtk_ddp_mask(mmsys_base, MT6789_DISP_RDMA0_RSZ0_SOUT_SEL, BIT(0), BIT(0));
+
+	/* DITHER0 -> DSC0 -> DSI0 */
+	mtk_ddp_mask(mmsys_base, MT6789_DISP_DITHER0_MOUT_EN, BIT(2),
+		     GENMASK(2, 0));
+	mtk_ddp_mask(mmsys_base, MT6789_DISP_DSC_WRAP0_MOUT_EN, BIT(1),
+		     GENMASK(1, 0));
+	mtk_ddp_mask(mmsys_base, MT6789_DISP_DSI0_SEL_IN, 2, GENMASK(1, 0));
+
+	/* Restore the RDMA0 power-domain and EMI request controls. */
+	mtk_ddp_mask(mmsys_base, MT6789_MMSYS_MISC,
+		     GENMASK(7, 6) | GENMASK(3, 2), 0);
+	mtk_ddp_mask(mmsys_base, MT6789_MMSYS_SODI_REQ_MASK,
+		     GENMASK(13, 12) | GENMASK(9, 8), BIT(12) | BIT(8));
+	mtk_ddp_mask(mmsys_base, MT6789_MMSYS_EMI_REQ_CTL,
+		     BIT(22) | BIT(18) | BIT(10) | BIT(9) | BIT(1) | BIT(0),
+		     BIT(18) | BIT(1));
 }

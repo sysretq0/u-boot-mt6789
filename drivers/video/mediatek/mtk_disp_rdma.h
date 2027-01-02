@@ -10,6 +10,7 @@
 
 struct display_timing;
 struct udevice;
+struct video_uc_plat;
 
 /**
  * mtk_rdma_config() - configure an rdma
@@ -26,5 +27,11 @@ void mtk_rdma_config(struct udevice *dev, const struct display_timing *timing);
  * @dev: rdma device
  */
 void mtk_rdma_start(struct udevice *dev);
+
+/**
+ * mtk_rdma_layer() - point the MT6789 RDMA at the U-Boot framebuffer
+ */
+int mtk_rdma_layer(struct udevice *dev, const struct video_uc_plat *plat,
+		   const struct display_timing *timing);
 
 #endif /* _MTK_DISP_RDMA_H */

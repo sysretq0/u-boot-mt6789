@@ -76,6 +76,7 @@ void mtk_dither_start(struct udevice *dev)
 }
 
 static const struct udevice_id mtk_disp_dither_ids[] = {
+	{ .compatible = "mediatek,mt6789-disp-dither" },
 	{ .compatible = "mediatek,mt8183-disp-dither" },
 	{ }
 };

@@ -31,6 +31,7 @@
 
 #define DISP_REG_OVL_DATAPATH_CON 0x024
 #define OVL_LAYER_SMI_ID_EN		BIT(0)
+#define OVL_BGCLR_SEL_IN		BIT(2)
 
 #define DISP_REG_OVL_ROI_BGCLR	0x028
 #define OVL_COLOR_ALPHA			GENMASK(31, 24)
@@ -95,6 +96,10 @@ void mtk_ovl_config(struct udevice *dev, const struct display_timing *timing)
 {
 	u32 width = timing->hactive.typ;
 	u32 height = timing->vactive.typ;
+
+	/* The overlay is the head of the pipeline, not fed by another block. */
+	mtk_disp_comp_update(dev, DISP_REG_OVL_DATAPATH_CON, 0,
+			     OVL_BGCLR_SEL_IN);
 
 	if (width != 0 && height != 0)
 		mtk_disp_comp_write(dev, DISP_REG_OVL_ROI_SIZE,
@@ -237,6 +242,10 @@ static const struct udevice_id mtk_disp_ovl_ids[] = {
 		/* the MT8189 OVL is the MT8366 one */
 		.compatible = "mediatek,mt8189-disp-ovl",
 		.data = (ulong)&mt8366_ovl_driver_data,
+	},
+	{
+		.compatible = "mediatek,mt6789-disp-ovl",
+		.data = (ulong)&mt8192_ovl_driver_data,
 	},
 	{
 		.compatible = "mediatek,mt8192-disp-ovl",

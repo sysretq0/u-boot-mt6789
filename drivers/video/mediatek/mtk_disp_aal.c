@@ -41,6 +41,7 @@ void mtk_aal_start(struct udevice *dev)
 }
 
 static const struct udevice_id mtk_disp_aal_ids[] = {
+	{ .compatible = "mediatek,mt6789-disp-aal" },
 	{ .compatible = "mediatek,mt8183-disp-aal" },
 	{ }
 };
