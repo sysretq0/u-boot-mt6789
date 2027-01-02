@@ -20,6 +20,7 @@ ifdef CONFIG_MTK_POWER_DOMAIN
 obj-$(CONFIG_TARGET_MT7623) += mt2701-power-domain.o
 obj-$(CONFIG_TARGET_MT7622)$(CONFIG_TARGET_MT7629) += mt7622-power-domain.o
 obj-$(CONFIG_TARGET_MT8188) += mt8188-power-domain.o
+obj-$(CONFIG_TARGET_MT6789) += mt6789-power-domain.o
 obj-$(CONFIG_TARGET_MT8189) += mt8189-power-domain.o
 obj-$(CONFIG_TARGET_MT8365) += mt8365-power-domain.o
 obj-$(CONFIG_TARGET_MT8366) += mt8366-power-domain.o
